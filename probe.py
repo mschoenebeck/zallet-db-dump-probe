@@ -56,10 +56,34 @@ cd "$build_root"
 for d in zewif-zcashd-*; do
     [ -d "$d/out" ] || continue
     mkdir -p "$dest/$d"
-    for f in output stderr out/db_dump; do
+    for f in output stderr out/db_dump out/dbdump-cc.txt; do
         if [ -f "$d/$f" ]; then cp "$d/$f" "$dest/$d/"; fi
     done
 done
+"""
+
+
+# build.rs replaces CFLAGS. Select the compiler inside BDB's configure,
+# and put -static behind the compiler driver so libtool cannot consume it.
+def bdb_site(wrapper):
+    # BDB's configure accepts a single site path. Chain the original first.
+    return f"""if [ -f "$DBDUMP_OLD_SITE" ]; then
+    case "$DBDUMP_OLD_SITE" in
+        /*) . "$DBDUMP_OLD_SITE" || return 1 ;;
+        *)  . "./$DBDUMP_OLD_SITE" || return 1 ;;
+    esac
+fi
+if [ "$CARGO_PKG_NAME" = zewif-zcashd ] &&
+   [ "$CARGO_PKG_VERSION" = 0.1.0-rc.9 ] &&
+   [ "$(pwd)" = "$OUT_DIR/db-6.2.23/build_unix" ]; then
+    CC="{wrapper}"
+fi
+"""
+
+
+def bdb_cc(command):
+    return f"""printf '%s\\n' '{command}' > "$OUT_DIR/dbdump-cc.txt" || exit 1
+exec {command} "$@"
 """
 
 
@@ -69,9 +93,22 @@ def stage_recipe(original):
     first = "    && cargo install " + chr(92)
     require(original.count(first) == 1, "Unexpected StageX command list")
     s = original.split(first)[0]
+    s = replace_once(s, "FROM pallet-rust AS builder",
+                     "FROM stagex/core-make:4.4@sha256:"
+                     "a47d8f67f8fd74905f724fdc5f0d18e29df96391751754947bdeaba9bef8f7d8 AS make\n"
+                     "FROM pallet-rust AS builder\n"
+                     "COPY --from=make . /")
+    scripts = (
+        "COPY --chmod=0755 <<'PROBE_CC' /tmp/dbdump-cc\n#!/bin/sh\n"
+        + bdb_cc("clang -target x86_64-unknown-linux-musl -static -fuse-ld=lld")
+        + "PROBE_CC\nCOPY <<'PROBE_SITE' /tmp/dbdump.site\n"
+        + bdb_site("/tmp/dbdump-cc") + "PROBE_SITE\n"
+    )
+    s = replace_once(s, "WORKDIR /usr/src/zallet", scripts + "WORKDIR /usr/src/zallet")
     s = replace_once(s, "type=cache,target=/usr/src/zallet/target",
-                     "type=cache,id=dbdump-probe,target=/usr/src/zallet/target")
+                     "type=cache,id=dbdump-static-v1,target=/usr/src/zallet/target")
     s = replace_once(s, "    cargo install " + chr(92),
+                     '    export DBDUMP_OLD_SITE="${CONFIG_SITE-}" CONFIG_SITE=/tmp/dbdump.site && ' + chr(92) + '\n'
                      "    cargo install --message-format=json-render-diagnostics " + chr(92))
     # The retained last line already ends in a continuation.
     s += '        > /tmp/backend.json && ( ' + chr(92) + '\n'
@@ -83,6 +120,19 @@ def stage_recipe(original):
 
 def nix_recipe(original):
     anchor = 'cp target/${muslTarget}/release/${binName} $out/bin/${binName}'
+    # The existing postPatch runs for both crane's cached dependency build
+    # and the final backend.
+    clang = "        clangCC = pkgs.pkgsMusl.clangStdenv.cc;"
+    helpers = (
+        "\n        dbdumpCC = pkgs.writeShellScript \"dbdump-cc\" ''\n"
+        + bdb_cc("${clangCC}/bin/cc -static")
+        + "        '';\n        dbdumpSite = pkgs.writeText \"dbdump.site\" ''\n"
+        + bdb_site("${dbdumpCC}") + "        '';"
+    )
+    original = replace_once(original, clang, clang + helpers)
+    patch = "            cp Cargo.lock ${manifestDir}/Cargo.lock"
+    original = replace_once(original, patch, patch +
+                            "\n            export DBDUMP_OLD_SITE=\"''${CONFIG_SITE-}\" CONFIG_SITE=${dbdumpSite}")
     # Preserve unmodified helper bytes inside gzip before Nix fixup hooks.
     extra = """
             (
@@ -144,6 +194,9 @@ def select(dest):
             print("build-script | " + line[:350])
         raise RuntimeError("No helper at the active output path")
     require(os.access(binary, os.X_OK), "NON_EXECUTABLE: helper has no execute permission")
+    marker = base / "dbdump-cc.txt"
+    require(marker.is_file(), "INCONCLUSIVE: BDB compiler wrapper was not observed")
+    note("BDB compiler invoked: " + marker.read_text().strip())
     return binary
 
 
