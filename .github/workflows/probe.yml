@@ -9,18 +9,8 @@ permissions:
 
 jobs:
   probe:
-    name: ${{ matrix.platform }} / ${{ matrix.builder }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: amd64
-            builder: StageX
-            runner: ubuntu-24.04
-          - platform: arm64
-            builder: Nix
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
+    name: arm64 / Nix differential
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     steps:
       - name: Check out the diagnostic
@@ -42,19 +32,14 @@ jobs:
           path: fixtures
           sparse-checkout: qa/rpc-tests/test-wallet
           persist-credentials: false
-      - name: Set up Buildx
-        if: matrix.platform == 'amd64'
-        uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435
       - name: Set up Nix with the public cache used by the ARM release
-        if: matrix.platform == 'arm64'
         uses: DeterminateSystems/nix-installer-action@21a544727d0c62386e78b4befe52d19ad12692e3
         with:
           extra-conf: |
             extra-substituters = https://zodl-nix-cache.s3.us-east-1.amazonaws.com
             extra-trusted-public-keys = zodl-nix-cache-1:EqTu1jc+XTV0DOXRhSlzLL981EjuTXnsuyNSwxjHPcU=
             accept-flake-config = true
-      - name: Capture the active helper and test it in scratch
+      - name: Compare three helpers on the host and in scratch
         env:
-          PLATFORM: ${{ matrix.platform }}
           LC_ALL: C
         run: python3 -u probe.py
