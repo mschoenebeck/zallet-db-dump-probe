@@ -1,0 +1,153 @@
+diff --git a/Dockerfile.stagex b/Dockerfile.stagex
+index f3953ee8ef1071d9ac234a7ccdf87c08c92788d1..0917712b49ba9d32ec58113f0c4c226fbd90ed07 100644
+--- a/Dockerfile.stagex
++++ b/Dockerfile.stagex
+@@ -3,11 +3,17 @@
+ FROM stagex/pallet-rust:1.95.0@sha256:2d90b9552412ee2c4fa2a13b489c2f28c044be7fb5d6a942bfd5a480a5c288fd AS pallet-rust
+ FROM stagex/user-protobuf:26.1@sha256:b399bb058216a55130d83abcba4e5271d8630fff55abbb02ed40818b0d96ced1 AS protobuf
+ FROM stagex/user-abseil-cpp:20240116.2@sha256:183e8aff7b3e8b37ab8e89a20a364a21d99ce506ae624028b92d3bed747d2c06 AS abseil-cpp
++FROM stagex/core-make:4.4@sha256:a47d8f67f8fd74905f724fdc5f0d18e29df96391751754947bdeaba9bef8f7d8 AS make
+
+ # --- Stage 1: Build with Rust --- (amd64)
+ FROM pallet-rust AS builder
+ COPY --from=protobuf . /
+ COPY --from=abseil-cpp . /
++COPY --from=make . /
++COPY --chmod=0755 <<'EOF' /tmp/dbdump-cc
++#!/bin/sh
++exec clang -target "$TARGET_ARCH" -static -fuse-ld=lld "$@"
++EOF
+
+ ENV SOURCE_DATE_EPOCH=1
+ ENV TARGET_ARCH=x86_64-unknown-linux-musl
+@@ -48,15 +54,22 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
+ # Build the backend binary (from its own workspace) and the user-facing
+ # `zallet` launcher, which dispatches to whichever backend binary the config's
+ # `backend` key names, installed next to itself.
++# ZeWIF reuses an existing db_dump before checking the source or compiler.
++# Clean just that package and keep the cache exclusive through installation.
+ RUN --mount=type=cache,target=/usr/local/cargo/registry \
+     --mount=type=cache,target=/usr/local/cargo/git \
+-    --mount=type=cache,target=/usr/src/zallet/target \
+-    cargo install \
++    --mount=type=cache,target=/usr/src/zallet/target,sharing=locked \
++    cargo clean --frozen --manifest-path backends/zebra/Cargo.toml \
++        --target "${TARGET_ARCH}" --release -p zewif-zcashd \
++    && ZALLET_OLD_SITE="${CONFIG_SITE-}" CONFIG_SITE="$PWD/tools/db-dump/config.site" \
++        ZALLET_DB_DUMP_CC=/tmp/dbdump-cc cargo install \
+         --frozen \
+         --path backends/zebra \
+         --bin zallet-zebra \
+         --target ${TARGET_ARCH} \
+         --features rpc-cli,zcashd-import \
++    && sh tools/db-dump/install.sh /usr/local /tmp/dbdump-cc \
++        "$CARGO_TARGET_DIR/$TARGET_ARCH/release/build"/zewif-zcashd-*/out \
+     && cargo install \
+         --frozen \
+         --path zallet \
+@@ -95,6 +108,7 @@ FROM scratch AS export
+ # Both binaries at the root: the launcher + the real backend binary.
+ COPY --from=builder /usr/local/cargo/bin/zallet /zallet
+ COPY --from=builder /usr/local/cargo/bin/zallet-zebra /zallet-zebra
++COPY --from=builder /usr/local/libexec/zallet/db_dump /usr/local/libexec/zallet/db_dump
+
+ # Export the whole zallet share tree (completions, manpages, metadata, etc.)
+ COPY --from=builder /usr/local/share/zallet /usr/local/share/zallet
+diff --git a/flake.nix b/flake.nix
+index def2a222742f8c69417eb5bd2e48f49b16d9ad2f..71cb43acbd4b89665eafa41adca084eafaa0c824 100644
+--- a/flake.nix
++++ b/flake.nix
+@@ -57,6 +57,9 @@
+         #     static-musl link.
+         # This mirrors how StageX's pre-integrated clang+libc++ pallet works on amd64.
+         clangCC = pkgs.pkgsMusl.clangStdenv.cc;
++        dbDumpCC = pkgs.writeShellScript "dbdump-cc" ''
++          exec ${clangCC}/bin/cc -static "$@"
++        '';
+         # Build one of the binaries Zallet ships. Since zcash/zallet#540 each
+         # chain backend lives in its own cargo workspace with its own lockfile
+         # (backends/zebra → zallet-zebra),
+@@ -107,6 +110,10 @@
+           # reads from.
+           postPatch = pkgs.lib.optionalString (manifestDir != null) ''
+             cp Cargo.lock ${manifestDir}/Cargo.lock
++            # Include the wrapper and site in crane's deps-only build, where
++            # ZeWIF can already populate the cached OUT_DIR.
++            export ZALLET_OLD_SITE="''${CONFIG_SITE-}" CONFIG_SITE=${./tools/db-dump/config.site}
++            export ZALLET_DB_DUMP_CC=${dbDumpCC}
+           '';
+           CARGO_BUILD_TARGET = muslTarget;
+           # crane's `installFromCargoBuildLogHook` registers a POSTBUILD hook
+@@ -189,6 +196,17 @@
+           installPhaseCommand = ''
+             mkdir -p $out/bin
+             cp target/${muslTarget}/release/${binName} $out/bin/${binName}
++
++            # Only consider the active backend build, even if crane restored
++            # other outputs from its dependency build.
++            dbDumpOut=$(${pkgs.jq}/bin/jq -Rner --arg root "$PWD/target/${muslTarget}/release/build/" '
++              [ inputs | fromjson? | select(.reason == "build-script-executed" and
++                  .package_id == "registry+https://github.com/rust-lang/crates.io-index#zewif-zcashd@0.1.0-rc.9")
++                | .out_dir | select(startswith($root) and
++                    (ltrimstr($root) | test("^zewif-zcashd-[0-9a-f]+/out$"))) ]
++              | unique | if length == 1 then .[0] else error("Expected one ZeWIF output") end
++            ' "$cargoBuildLog")
++            sh ${./tools/db-dump/install.sh} "$out" "$ZALLET_DB_DUMP_CC" "$dbDumpOut"
+           '';
+         });
+         # The zebra-state backend binary owns the completions/manpages share
+diff --git a/tools/db-dump/config.site b/tools/db-dump/config.site
+new file mode 100644
+index 0000000000000000000000000000000000000000..ebbe43e3ac342aa284183ccac41eee5e28047e5b
+--- /dev/null
++++ b/tools/db-dump/config.site
+@@ -0,0 +1,16 @@
++# Preserve the builder's configuration for every configure invocation.
++if [ -f "${ZALLET_OLD_SITE-}" ]; then
++    case "$ZALLET_OLD_SITE" in
++        /*) . "$ZALLET_OLD_SITE" || return 1 ;;
++        *)  . "./$ZALLET_OLD_SITE" || return 1 ;;
++    esac
++fi
++
++# ZeWIF replaces CFLAGS, and Libtool consumes a plain -static in LDFLAGS.
++# Only Berkeley DB's configure should use the static musl compiler wrapper.
++if [ "${CARGO_PKG_NAME-}" = zewif-zcashd ] &&
++   [ "${CARGO_PKG_VERSION-}" = 0.1.0-rc.9 ] &&
++   [ -n "${OUT_DIR-}" ] && [ "$(pwd)" = "$OUT_DIR/db-6.2.23/build_unix" ]; then
++    CC=${ZALLET_DB_DUMP_CC:?}
++    printf '%s\n' "$CC" > "$OUT_DIR/zallet-db-dump-cc" || return 1
++fi
+diff --git a/tools/db-dump/install.sh b/tools/db-dump/install.sh
+new file mode 100644
+index 0000000000000000000000000000000000000000..0d28d86b18e15dd5e2105b669a29c68a3ceed525
+--- /dev/null
++++ b/tools/db-dump/install.sh
+@@ -0,0 +1,27 @@
++#!/bin/sh
++# Install the helper ZeWIF exposed to the backend. Its build script reports
++# failures as warnings and falls back to a system db_dump, which scratch lacks.
++set -eu
++
++fail() {
++    echo "db_dump: $*" >&2
++    exit 1
++}
++
++prefix=$1
++compiler=$2
++shift 2
++[ "$#" -eq 1 ] && [ -d "$1" ] || fail "expected one ZeWIF build output"
++dump="$1/db_dump"
++[ "$(cat "$1/zallet-db-dump-cc")" = "$compiler" ] || fail "wrong compiler for $dump"
++[ "$(grep '^cargo:rustc-env=DB_DUMP_PATH=' "$1/../output")" = "cargo:rustc-env=DB_DUMP_PATH=$dump" ] ||
++    fail "ZeWIF did not select $dump"
++[ -f "$dump" ] && [ ! -L "$dump" ] && [ -x "$dump" ] || fail "missing executable $dump"
++version=$("$dump" -V) || fail "could not execute $dump"
++case "$version" in
++    'Berkeley DB 6.2.23: '*) ;;
++    *) fail "unexpected version: $version" ;;
++esac
++
++install -d "$prefix/libexec/zallet"
++install -m 0755 "$dump" "$prefix/libexec/zallet/db_dump"
