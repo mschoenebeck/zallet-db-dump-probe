@@ -1,4 +1,4 @@
-"""Native W9 packaging and offline migration. Only use the pinned public fixture."""
+"""Native W14 packaging and offline migration. Only use the pinned public fixture."""
 
 from contextlib import contextmanager
 import hashlib
@@ -19,7 +19,7 @@ FIXTURES = ROOT / "fixtures"
 WALLET = FIXTURES / "qa/rpc-tests/test-wallet/wallet.dat"
 CONFIG = FIXTURES / "qa/defaults/zallet/zallet.toml"
 PATCH = ROOT / "builder.patch"
-TREE = "77cb160049bfd512d9ff73f495ae93d23d539216"
+TREE = "69bf14019a21d0476306edf0f769570d96c9514d"
 REFERENCE = "ddc8afe090b53aef718908ba802f48d39bc66f102423af5a75a3e3ec6f2ccbb7"
 ARCH = os.environ["PLATFORM"]
 BASE = "debian:bookworm-slim"
@@ -28,7 +28,7 @@ SUMMARY = []
 
 
 def note(message):
-    print(f"W12 {ARCH} {message}", flush=True)
+    print(f"W15 {ARCH} {message}", flush=True)
     SUMMARY.append(message)
 
 
@@ -52,13 +52,13 @@ def prepare():
           "Wrong fixture revision")
     verify(WALLET, "89519ea467e8a3330a7536da313d69fc1265e3bc3341c7909b65889fbbccb34b")
     verify(CONFIG, "52a4bb2133bbaea33d4a2989db09ca1a2ef6244da7ff64cb0b9c6a90b1b1995b")
-    verify(PATCH, "3f260c82a4a1e0635dc382e02c7bfd1fc1d0010956c0682cf357669d4ef41680")
+    verify(PATCH, "2c75ec436314ec20b03ecc056f05b941ddc901eececf73d11c94118c2c9a2c98")
     check(git(SRC, "rev-parse", "HEAD") == "2cc5998a7de9751f3a04fe067dd90ed0be80617c"
           and not git(SRC, "status", "--porcelain"), "Unexpected Zallet checkout")
     git(SRC, "apply", "--index", "--whitespace=error", PATCH)
     git(SRC, "diff", "--cached", "--check")
     check(git(SRC, "write-tree") == TREE, "Wrong staged Zallet tree")
-    note("Verified public fixture and W9 tree " + TREE)
+    note("Verified public fixture and W14 tree " + TREE)
 
 
 def configuration():
@@ -243,7 +243,7 @@ def main():
     finally:
         if "GITHUB_STEP_SUMMARY" in os.environ:
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
-                output.write("### W12 " + ARCH + "\n\n```text\n" + "\n".join(SUMMARY) + "\n```\n")
+                output.write("### W15 " + ARCH + "\n\n```text\n" + "\n".join(SUMMARY) + "\n```\n")
 
 
 if __name__ == "__main__":
