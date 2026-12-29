@@ -1,5 +1,6 @@
 """Native W9 packaging and offline migration. Only use the pinned public fixture."""
 
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -22,11 +23,12 @@ TREE = "77cb160049bfd512d9ff73f495ae93d23d539216"
 REFERENCE = "ddc8afe090b53aef718908ba802f48d39bc66f102423af5a75a3e3ec6f2ccbb7"
 ARCH = os.environ["PLATFORM"]
 BASE = "debian:bookworm-slim"
+SCRATCH_USER = "1000:1000"
 SUMMARY = []
 
 
 def note(message):
-    print(f"W11 {ARCH} {message}", flush=True)
+    print(f"W12 {ARCH} {message}", flush=True)
     SUMMARY.append(message)
 
 
@@ -105,20 +107,53 @@ def database(data):
         conn.close()
 
 
+@contextmanager
+def wallet_directory(data, user):
+    # lock_datadir chmods the bind mount, so its owner must match the container user.
+    runner = f"{os.getuid()}:{os.getgid()}"
+    data.mkdir(mode=0o700)
+    config = data / "zallet.toml"
+    config.write_text(configuration())
+    config.chmod(0o600)
+    try:
+        if user != runner:
+            subprocess.run(["sudo", "-n", "chown", "-h", "--", user, config, data], check=True)
+        info = data.stat()
+        owner = f"{info.st_uid}:{info.st_gid}"
+        mode = info.st_mode & 0o7777
+        note(f"{data.name} runner={runner} container={user} /data owner={owner} mode={mode:04o}")
+        check(owner == user and mode == 0o700, "Unexpected /data owner or permissions")
+        yield
+    finally:
+        if user != runner:
+            # Regain access for the read-only database check and temporary directory cleanup.
+            subprocess.run(["sudo", "-n", "chown", "-h", "--", runner, data], check=True)
+
+
+def diagnostic(stderr):
+    # Emit only fixed labels, never a substring supplied by the wallet.
+    for marker, label in ((b"Failed to restrict permissions on", "restrict-permissions"),
+                          (b"Failed to create a lockfile", "create-lockfile"),
+                          (b"Operation not permitted", "EPERM"),
+                          (b"Permission denied", "EACCES"),
+                          (b"Read-only file system", "EROFS")):
+        if marker in stderr:
+            return label
+    return "unclassified"
+
+
 def exercise(work, label, image, binary, helper, mounts=(), search="/empty", override=False):
     data = work / label
-    data.mkdir()
-    (data / "zallet.toml").write_text(configuration())
-    # The parent is private on the runner. Only this subdirectory is writable in the container.
-    data.chmod(0o777)
     common = ["docker", "run", "--rm", "--network=none", "--read-only", "--log-driver=none",
               "--tmpfs", "/tmp:rw,nosuid,nodev,mode=1777", "-e", "PATH=" + search,
               "-e", "HOME=/data", "-e", "LANG=C", "-v", f"{data}:/data:rw",
               "-v", f"{WALLET}:/wallet.dat:ro"]
     for host, path in mounts:
         common.extend(["-v", f"{host}:{path}:ro"])
+    user = SCRATCH_USER
     if binary:
-        common.extend(["--user", f"{os.getuid()}:{os.getgid()}"])
+        user = f"{os.getuid()}:{os.getgid()}"
+        common.extend(["--user", user])
 
     def run(stage, args, entry=binary, missing=False):
         # Never print wallet output, diagnostics, environment or generated identity.
@@ -131,24 +166,26 @@ def exercise(work, label, image, binary, helper, mounts=(), search="/empty", ove
             check(p.returncode == 1 and b"command line utility was not found" in p.stderr
                   and b"db_dump" in p.stderr, f"{stage} expected missing helper, exit={p.returncode}")
         else:
-            check(p.returncode == 0, f"{stage} exit={p.returncode} stderr_bytes={len(p.stderr)}")
+            check(p.returncode == 0, f"{stage} exit={p.returncode} stderr_bytes={len(p.stderr)} "
+                  f"diagnostic={diagnostic(p.stderr)}")
         return p
 
-    if helper:
-        version = run("helper version", ["-V"], helper)
-        check(b"Berkeley DB 6.2.23:" in version.stdout + version.stderr, "Wrong helper")
-        dump = run("direct helper", ["/wallet.dat"], helper)
-        check(not dump.stderr and len(dump.stdout) == 4638395
-              and hashlib.sha256(dump.stdout).hexdigest() == REFERENCE, "Wrong dump")
-        note(f"{label} helper matches all 4,638,395 reference bytes")
-    for stage in ("generate-encryption-identity", "init-wallet-encryption"):
-        run(stage, ["-d=/data", stage])
     args = ["-d=/data", "migrate-zcashd-wallet", "--path", "/wallet.dat", "--no-scan",
             "--allow-warnings", "--this-is-beta-code-and-you-will-need-to-redo-the-migration-later"]
     if override:
         args += ["--zcashd-install-dir", "/absent"]
     negative = override or label == "missing"
-    run("migration", args, missing=negative)
+    with wallet_directory(data, user):
+        if helper:
+            version = run("helper version", ["-V"], helper)
+            check(b"Berkeley DB 6.2.23:" in version.stdout + version.stderr, "Wrong helper")
+            dump = run("direct helper", ["/wallet.dat"], helper)
+            check(not dump.stderr and len(dump.stdout) == 4638395
+                  and hashlib.sha256(dump.stdout).hexdigest() == REFERENCE, "Wrong dump")
+            note(f"{label} helper matches all 4,638,395 reference bytes")
+        for stage in ("generate-encryption-identity", "init-wallet-encryption"):
+            run(stage, ["-d=/data", stage])
+        run("migration", args, missing=negative)
     if negative:
         note(label + " rejected with the expected missing-helper diagnostic")
         return None
@@ -173,7 +210,7 @@ def checks(work, portable, deb, scratch):
 
     def inspect_image():
         meta = json.loads(subprocess.check_output(["docker", "image", "inspect", scratch]))[0]
-        check(meta["Architecture"] == ARCH and meta["Config"]["User"] == "1000:1000"
+        check(meta["Architecture"] == ARCH and meta["Config"]["User"] == SCRATCH_USER
               and meta["Config"]["Entrypoint"] == ["zallet"], "Wrong scratch metadata")
 
     attempt("metadata", inspect_image)
@@ -206,7 +243,7 @@ def main():
     finally:
         if "GITHUB_STEP_SUMMARY" in os.environ:
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
-                output.write("### W11 " + ARCH + "\n\n```text\n" + "\n".join(SUMMARY) + "\n```\n")
+                output.write("### W12 " + ARCH + "\n\n```text\n" + "\n".join(SUMMARY) + "\n```\n")
 
 
 if __name__ == "__main__":
