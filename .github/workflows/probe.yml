@@ -40,10 +40,11 @@ jobs:
           repository: zcash/integration-tests
           ref: 4cc2b188991fe15e0dc5a061392d26a905430261
           path: fixtures
-          sparse-checkout: qa/rpc-tests/test-wallet
+          sparse-checkout: |
+            qa/rpc-tests/test-wallet
+            qa/defaults/zallet
           persist-credentials: false
       - name: Set up Buildx
-        if: matrix.platform == 'amd64'
         uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435
       - name: Set up Nix with the public cache used by the ARM release
         if: matrix.platform == 'arm64'
@@ -53,8 +54,14 @@ jobs:
             extra-substituters = https://zodl-nix-cache.s3.us-east-1.amazonaws.com
             extra-trusted-public-keys = zodl-nix-cache-1:EqTu1jc+XTV0DOXRhSlzLL981EjuTXnsuyNSwxjHPcU=
             accept-flake-config = true
-      - name: Build the patched Zallet export and test its helper
+      - name: Prepare native packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-yaml file dpkg-dev binutils jq libclang-dev rsync
+          rustup toolchain install 1.95.0 --profile minimal
+          cargo +1.95.0 install cargo-deb --version '=2.10.0' --locked
+      - name: Package and migrate the public regtest wallet offline
         env:
           PLATFORM: ${{ matrix.platform }}
           LC_ALL: C
-        run: python3 -u probe.py
+        run: /usr/bin/python3 -u probe.py

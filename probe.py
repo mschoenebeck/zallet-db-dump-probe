@@ -1,226 +1,212 @@
-"""One-off check for https://github.com/zcash/zallet/issues/1059. CI only."""
+"""Native W9 packaging and offline migration. Only use the pinned public fixture."""
+
 import hashlib
+import json
 import os
 from pathlib import Path
 import platform
-import re
 import shutil
+import sqlite3
 import subprocess
-import stat
 import tempfile
 
-ROOT = Path.cwd()
+from release_probe import build
+
+ROOT = Path(__file__).resolve().parent
 SRC = ROOT / "zallet"
-FIXTURE = ROOT / "fixtures/qa/rpc-tests/test-wallet/wallet.dat"
-ZALLET = "2cc5998a7de9751f3a04fe067dd90ed0be80617c"
-ZIT = "4cc2b188991fe15e0dc5a061392d26a905430261"
-ARCH = os.environ["PLATFORM"]
-MACHINE, ELF = {"amd64": ("x86_64", "Advanced Micro Devices X86-64"),
-                "arm64": ("aarch64", "AArch64")}[ARCH]
+FIXTURES = ROOT / "fixtures"
+WALLET = FIXTURES / "qa/rpc-tests/test-wallet/wallet.dat"
+CONFIG = FIXTURES / "qa/defaults/zallet/zallet.toml"
 PATCH = ROOT / "builder.patch"
-PATCH_SHA = "d52f5ed3d764700b3384bdf9f8caa0caa81fb432e82d5ebca8fc0f1333b72f51"
+TREE = "77cb160049bfd512d9ff73f495ae93d23d539216"
 REFERENCE = "ddc8afe090b53aef718908ba802f48d39bc66f102423af5a75a3e3ec6f2ccbb7"
-FAILURES = []
-PREFIX = "DBDUMP " + ARCH + " "
-STEPS = []
+ARCH = os.environ["PLATFORM"]
+BASE = "debian:bookworm-slim"
+SUMMARY = []
 
 
 def note(message):
-    print(PREFIX + message, flush=True)
-    STEPS.append(message)
+    print(f"W11 {ARCH} {message}", flush=True)
+    SUMMARY.append(message)
 
 
-def require(ok, why):
+def check(ok, why):
     if not ok:
         raise RuntimeError(why)
 
 
-def run(*args, cwd=ROOT, capture=False):
-    proc = subprocess.run(args, cwd=cwd, check=True, text=True,
-                          stdout=subprocess.PIPE if capture else None)
-    return proc.stdout.strip() if capture else None
+def verify(path, digest):
+    check(not path.is_symlink() and hashlib.sha256(path.read_bytes()).hexdigest() == digest,
+          "Unexpected input " + path.name)
 
 
-def sha256(data):
-    return hashlib.sha256(data).hexdigest()
+def git(root, *args):
+    return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
 
 
-def attempt(label, fn, *args):
-    # Keep independent cases running even if a build or an invocation fails.
-    try:
-        return fn(*args)
-    except Exception as exc:
-        note(f"FAIL {label}: {type(exc).__name__} {str(exc)[:300]}")
-        FAILURES.append(label)
+def prepare():
+    check(platform.machine() == {"amd64": "x86_64", "arm64": "aarch64"}[ARCH], "Not native")
+    check(git(FIXTURES, "rev-parse", "HEAD") == "4cc2b188991fe15e0dc5a061392d26a905430261",
+          "Wrong fixture revision")
+    verify(WALLET, "89519ea467e8a3330a7536da313d69fc1265e3bc3341c7909b65889fbbccb34b")
+    verify(CONFIG, "52a4bb2133bbaea33d4a2989db09ca1a2ef6244da7ff64cb0b9c6a90b1b1995b")
+    verify(PATCH, "3f260c82a4a1e0635dc382e02c7bfd1fc1d0010956c0682cf357669d4ef41680")
+    check(git(SRC, "rev-parse", "HEAD") == "2cc5998a7de9751f3a04fe067dd90ed0be80617c"
+          and not git(SRC, "status", "--porcelain"), "Unexpected Zallet checkout")
+    git(SRC, "apply", "--index", "--whitespace=error", PATCH)
+    git(SRC, "diff", "--cached", "--check")
+    check(git(SRC, "write-tree") == TREE, "Wrong staged Zallet tree")
+    note("Verified public fixture and W9 tree " + TREE)
 
 
-def apply_patch():
-    digest = sha256(PATCH.read_bytes())
-    note("Zallet builder patch sha256=" + digest)
-    require(digest == PATCH_SHA, "Wrong patch")
-    require(not run("git", "status", "--porcelain", cwd=SRC, capture=True), "Dirty Zallet checkout")
-    # Stage new files too. Nix only includes files tracked by Git.
-    run("git", "apply", "--index", "--whitespace=error", PATCH, cwd=SRC)
-    run("git", "diff", "--cached", "--check", cwd=SRC)
-    run("git", "diff", "--cached", "--stat", cwd=SRC)
+def configuration():
+    # Match the test harness's regtest activation schedule through Ironwood.
+    template = CONFIG.read_text()
+    marker = '"5437f330:1",'
+    check(template.count(marker) == 1, "Missing NU6.2")
+    return template.replace(marker, marker + ' "37a5165b:1",') + """
+[indexer.read_state_service]
+grpc_address = "127.0.0.1:2"
+zebra_state_path = "/tmp"
+"""
 
 
-def check_binaries(directory):
-    for name in ("zallet", "zallet-zebra"):
-        binary = directory / name
-        require(binary.is_file() and os.access(binary, os.X_OK), "Missing executable " + name)
-    note("Launcher and backend present and executable")
-
-
-def stagex(dest, rebuild):
-    if rebuild:
-        # Invalidate COPY . . while keeping the same BuildKit cache mounts.
-        # .dockerignore includes tools/. No Cargo input or recipe changes.
-        with (SRC / "tools/.w7-rebuild").open("x") as marker:
-            marker.write("second build")
-    run("docker", "buildx", "build", "--platform", "linux/amd64", "--progress=plain",
-        "--file", "Dockerfile.stagex", "--target", "export",
-        "--output", "type=local,dest=" + str(dest), ".", cwd=SRC)
-    check_binaries(dest)
-    return dest / "usr/local/libexec/zallet/db_dump"
-
-
-def nix():
-    run("nix", "build", ".#zallet", "--no-update-lock-file", "--print-build-logs", cwd=SRC)
-    result = SRC / "result"
-    check_binaries(result / "bin")
-    backend = (result / "bin/zallet-zebra").resolve(strict=True)
-    helper = (result / "libexec/zallet/db_dump").resolve(strict=True)
-    require(helper == backend.parent.parent / "libexec/zallet/db_dump",
-            "Helper does not belong to the installed backend")
-    note("Nix result resolves to the backend's own helper after fixups")
-    return helper
-
-
-def inspect_elf(binary):
-    header = run("readelf", "-hW", binary, capture=True)
-    program = run("readelf", "-lW", binary, capture=True)
-    dynamic = run("readelf", "-dW", binary, capture=True)
-    machine = re.search(r"Machine:\s*(.+)", header).group(1).strip()
-    note("ELF machine: " + machine)
-    require(machine == ELF and "ELF64" in header, "WRONG_ARCH: expected " + ELF)
-    deps = [s.strip() for s in (program + "\n" + dynamic).splitlines()
-            if "INTERP" in s or "program interpreter" in s or "(NEEDED)" in s]
-    if deps:
-        note("DYNAMIC: " + " | ".join(deps))
-        raise RuntimeError("Helper requires a loader or shared libraries")
-    note("ELF has no PT_INTERP or DT_NEEDED")
-
-
-def invoke(cmd, cwd, timeout):
-    # Never forward helper output to the log, including partial output on timeout.
-    try:
-        result = subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=timeout)
-        return result.returncode, result.stdout, result.stderr
-    except subprocess.TimeoutExpired as exc:
-        return "timeout", exc.stdout or b"", exc.stderr or b""
-    except OSError as exc:
-        return f"errno-{exc.errno}", b"", b""
-
-
-def version(label, cmd, cwd):
-    code, out, err = invoke(cmd + ["-V"], cwd, 60)
-    expected = bool(re.search(rb"\b6\.2\.23\b", out + b"\n" + err))
-    note(f"{label} -V exit={code} stdout_bytes={len(out)} stderr_bytes={len(err)} "
-         f"version_6.2.23={expected}")
-    require(code == 0 and expected, "Version check failed")
-
-
-def dump(label, cmd, cwd):
-    code, out, err = invoke(cmd, cwd, 120)
-    lines = out.splitlines()
-    headers, ends = lines.count(b"HEADER=END"), lines.count(b"DATA=END")
-    start = lines.index(b"HEADER=END") + 1 if headers else 0
-    stop = lines.index(b"DATA=END") if ends else len(lines)
-    framed = headers == ends == 1 and start <= stop == len(lines) - 1
-    rows = lines[start:stop]
-    pairs, odd = divmod(len(rows), 2)
-    malformed = sum(re.fullmatch(rb" (?:[0-9a-fA-F]{2})*", row) is None for row in rows)
-    distinct = len(set(rows[::2]))
-    digest = sha256(out)
-    match = len(out) == 4638395 and digest == REFERENCE
-    note(f"{label} exit={code} stdout_bytes={len(out)} stderr_bytes={len(err)} "
-         f"stdout_sha256={digest} headers={headers} ends={ends} framed={framed} "
-         f"rows={len(rows)} pairs={pairs} unique_keys={distinct} odd_tail={odd} malformed={malformed} "
-         f"reference_match={match}")
-    require(code == 0 and not err and framed and pairs == distinct == 3467 and not odd and not malformed and match,
-            "Expected 3467 complete pairs and exact W4 control bytes")
-
-
-def exercise(label, cmd, wallet, cwd):
-    attempt(label + " -V", version, label, cmd, cwd)
-    for i in (1, 2):
-        case = f"{label} run={i}"
-        attempt(case, dump, case, cmd + [wallet], cwd)
-
-
-def scratch(label, ctx):
-    (ctx / "Dockerfile").write_text(
-        'FROM scratch\nCOPY db_dump wallet.dat /\nUSER 1000:1000\nENTRYPOINT ["/db_dump"]\n')
-    tag = "dbdump-local:" + label
-    run("docker", "build", "--network=none", "-t", tag, ".", cwd=ctx)
-    cmd = ["docker", "run", "--rm", "--network=none", "--read-only", "--cap-drop=ALL",
-           "--security-opt=no-new-privileges", "--tmpfs", "/tmp:rw,nosuid,nodev,mode=1777",
-           "--workdir=/tmp", tag]
-    exercise(label + " scratch", cmd, "/wallet.dat", ctx)
-
-
-def helper(label, binary, ctx):
-    require(binary.is_file() and not binary.is_symlink(), "Missing regular helper")
-    mode = stat.S_IMODE(binary.stat().st_mode)
-    digest = sha256(binary.read_bytes())
-    note(f"{label} mode={mode:04o} sha256={digest}")
-    require(mode == (0o755 if ARCH == "amd64" else 0o555), "Unexpected installed mode")
-    inspect_elf(binary)
+def install(deb, work):
+    # No exported layers, credentials, package repositories or release publishing.
+    ctx = work / "debian"
     ctx.mkdir()
-    shutil.copyfile(binary, ctx / "db_dump")
-    (ctx / "db_dump").chmod(mode)
-    shutil.copyfile(FIXTURE, ctx / "wallet.dat")
-    (ctx / "wallet.dat").chmod(0o444)
-    exercise(label + " host", [ctx / "db_dump"], ctx / "wallet.dat", ctx)
-    attempt(label + " scratch build", scratch, label, ctx)
+    shutil.copyfile(deb, ctx / "package.deb")
+    (ctx / "Dockerfile").write_text(
+        f"FROM {BASE}\nCOPY package.deb /tmp/package.deb\n"
+        "RUN dpkg -i /tmp/package.deb && dpkg -s zallet && "
+        "test -x /usr/libexec/zallet/db_dump && "
+        "wc -c /usr/share/doc/zallet/copyright\n")
+    image = "installed-zallet:" + ARCH
+    subprocess.run(["docker", "buildx", "build", "--network=none", "--load", "--progress=plain",
+                    "--tag", image, ctx], check=True)
+    return image
 
 
-def check_exports(root):
-    note(f"Reference stdout_bytes=4638395 sha256={REFERENCE} pairs=3467")
-    if ARCH == "amd64":
-        for label, rebuild in (("stagex", False), ("stagex-rebuild", True)):
-            note("Building " + label)
-            binary = stagex(root / (label + "-export"), rebuild)
-            attempt(label, helper, label, binary, root / label)
-    else:
-        helper("nix", nix(), root / "nix")
+def database(data):
+    db = data / "wallet.db"
+    check(db.is_file() and not db.is_symlink(), "No wallet database")
+    # The scratch image runs as its declared UID 1000, which may differ from the runner.
+    if db.stat().st_uid != os.getuid():
+        subprocess.run(["sudo", "-n", "chown", "-h", str(os.getuid()), db], check=True)
+    conn = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)
+    try:
+        check(conn.execute("PRAGMA quick_check").fetchall() == [("ok",)], "Bad SQLite database")
+        rows = conn.execute("SELECT ufvk, has_spend_key FROM accounts WHERE ufvk IS NOT NULL "
+                            "ORDER BY ufvk, has_spend_key").fetchall()
+        check(len(rows) >= 9 and sum(s for _, s in rows) >= 9, "Below beta.5 fixture baseline")
+        # Compare the public fixture's imported accounts across layouts without logging keys.
+        return rows
+    finally:
+        conn.close()
+
+
+def exercise(work, label, image, binary, helper, mounts=(), search="/empty", override=False):
+    data = work / label
+    data.mkdir()
+    (data / "zallet.toml").write_text(configuration())
+    # The parent is private on the runner. Only this subdirectory is writable in the container.
+    data.chmod(0o777)
+    common = ["docker", "run", "--rm", "--network=none", "--read-only", "--log-driver=none",
+              "--tmpfs", "/tmp:rw,nosuid,nodev,mode=1777", "-e", "PATH=" + search,
+              "-e", "HOME=/data", "-e", "LANG=C", "-v", f"{data}:/data:rw",
+              "-v", f"{WALLET}:/wallet.dat:ro"]
+    for host, path in mounts:
+        common.extend(["-v", f"{host}:{path}:ro"])
+    if binary:
+        common.extend(["--user", f"{os.getuid()}:{os.getgid()}"])
+
+    def run(stage, args, entry=binary, missing=False):
+        # Never print wallet output, diagnostics, environment or generated identity.
+        cmd = common + (["--entrypoint", entry] if entry else []) + [image, *args]
+        try:
+            p = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=300)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(stage + " timed out") from None
+        if missing:
+            check(p.returncode == 1 and b"command line utility was not found" in p.stderr
+                  and b"db_dump" in p.stderr, f"{stage} expected missing helper, exit={p.returncode}")
+        else:
+            check(p.returncode == 0, f"{stage} exit={p.returncode} stderr_bytes={len(p.stderr)}")
+        return p
+
+    if helper:
+        version = run("helper version", ["-V"], helper)
+        check(b"Berkeley DB 6.2.23:" in version.stdout + version.stderr, "Wrong helper")
+        dump = run("direct helper", ["/wallet.dat"], helper)
+        check(not dump.stderr and len(dump.stdout) == 4638395
+              and hashlib.sha256(dump.stdout).hexdigest() == REFERENCE, "Wrong dump")
+        note(f"{label} helper matches all 4,638,395 reference bytes")
+    for stage in ("generate-encryption-identity", "init-wallet-encryption"):
+        run(stage, ["-d=/data", stage])
+    args = ["-d=/data", "migrate-zcashd-wallet", "--path", "/wallet.dat", "--no-scan",
+            "--allow-warnings", "--this-is-beta-code-and-you-will-need-to-redo-the-migration-later"]
+    if override:
+        args += ["--zcashd-install-dir", "/absent"]
+    negative = override or label == "missing"
+    run("migration", args, missing=negative)
+    if negative:
+        note(label + " rejected with the expected missing-helper diagnostic")
+        return None
+    rows = database(data)
+    note(f"{label} offline migration passed, accounts with UFVK={len(rows)}")
+    return rows
+
+
+def checks(work, portable, deb, scratch):
+    failures = []
+    results = {}
+
+    def attempt(label, operation, *args):
+        try:
+            return operation(*args)
+        except Exception as exc:
+            note(f"FAIL {label} {type(exc).__name__} {str(exc)[:160]}")
+            failures.append(label)
+
+    def test(label, *args):
+        results[label] = attempt(label, exercise, work, label, *args)
+
+    def inspect_image():
+        meta = json.loads(subprocess.check_output(["docker", "image", "inspect", scratch]))[0]
+        check(meta["Architecture"] == ARCH and meta["Config"]["User"] == "1000:1000"
+              and meta["Config"]["Entrypoint"] == ["zallet"], "Wrong scratch metadata")
+
+    attempt("metadata", inspect_image)
+    # Use the actual entrypoint. Only the launcher directory is on PATH.
+    test("scratch", scratch, None, "/usr/local/libexec/zallet/db_dump", (), "/usr/local/bin")
+    installed = attempt("dpkg", install, deb, work)
+    if installed:
+        test("deb", installed, "/usr/bin/zallet", "/usr/libexec/zallet/db_dump")
+    # Unpack under a directory called bin to catch overbroad prefix detection.
+    bundle = [(portable, "/portable/bin")]
+    bare = [(portable / name, "/portable/bin/" + name) for name in ("zallet", "zallet-zebra")]
+    launcher = "/portable/bin/zallet"
+    test("tar", BASE, launcher, "/portable/bin/libexec/zallet/db_dump", bundle)
+    test("missing", BASE, launcher, None, bare)
+    test("override", BASE, launcher, None, bundle, "/empty", True)
+    test("fallback", BASE, launcher, None, bare + [(portable / "libexec/zallet", "/fallback")],
+         "/fallback")
+    check(not failures, "Failed cases " + ", ".join(failures))
+    check(all(results[k] == results["tar"] for k in ("scratch", "deb", "fallback")),
+          "Account or spending-key flag mismatch across installations")
+    note("PASS three layouts, two negative controls and explicit PATH fallback agree")
 
 
 def main():
-    phase = "preflight"
     try:
-        note("Zallet " + ZALLET + " / fixture " + ZIT)
-        require(platform.machine() == MACHINE, "Expected native " + MACHINE)
-        for path, sha in [(SRC, ZALLET), (ROOT / "fixtures", ZIT)]:
-            require(run("git", "rev-parse", "HEAD", cwd=path, capture=True) == sha, "Wrong checkout")
-        require(run("git", "hash-object", FIXTURE, cwd=ROOT / "fixtures", capture=True)
-                == "76ff2abafa22ad402b1272ac7ee5acd006b90cf5", "Unexpected fixture bytes")
-        run("readelf", "--version")
-        phase = "patch"
-        apply_patch()
-        phase = "builder export and helper checks"
-        with tempfile.TemporaryDirectory() as d:
-            check_exports(Path(d))
-        require(not FAILURES, "Failed checks: " + ", ".join(FAILURES))
-        note("PASS: each exported helper matched twice on the host and twice in scratch")
-    except Exception as exc:
-        note("STOP at " + phase + ": " + str(exc)[:400])
-        raise
+        prepare()
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            checks(work, *build(ROOT, SRC, work, ARCH))
     finally:
         if "GITHUB_STEP_SUMMARY" in os.environ:
-            with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fp:
-                fp.write("### " + ARCH + "\n\n```text\n" + "\n".join(STEPS) + "\n```\n")
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
+                output.write("### W11 " + ARCH + "\n\n```text\n" + "\n".join(SUMMARY) + "\n```\n")
 
 
 if __name__ == "__main__":
