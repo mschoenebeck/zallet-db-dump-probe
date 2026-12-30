@@ -1,21 +1,21 @@
 {
   "amd64": {
     "RUNTIME": "7d89be23d43213933f2a59030b9e0fc75fe2f478be931aad20aaad56564cae68",
-    "SHA256SUMS": "4e23c6bc829493e71700443b2463fb47c88f52889da8107a29645b244e1ddd1e"
+    "SHA256SUMS": "0f3d210ff3e58a23b4b94cc5f3d87ff46157701e7f344efeded096f634af9e5a"
   },
   "arm64": {
     "RUNTIME": "f19003b7535c27164d0576e5f31468e78e8b337d20867c64539161f63a0574d6",
-    "SHA256SUMS": "3e7a2087a49489374a1ad913e593e609791ea6ce43ee0d512fa929b60c6d7ad9"
+    "SHA256SUMS": "27dc9b48462640796ef65e2d809e87edade3b05e8c7d4362881c4daef747e4b5"
   },
   "common": {
-    "BUILDING.md": "d21a1bb4f99472975a89d312df49c2d874f733c4c714414d7f8a2816f0144245",
+    "BUILDING.md": "67d5bdc4266fb4569e7f876392ff1e788e7d509023be9cb590e1e68852a7cf48",
     "Cargo.lock": "790e445d9f4c37e3fa321d53a1c8fd2bf364ae3a658d57b91da5505901d0d18b",
     "Dockerfile.stagex": "41aab9ad57ab506f12be6555a8fed5a0325bb4270b28d4a0179965ebc0f8a7c1",
     "LICENSE": "733de00e355f9a86635c663543fd4091cf30dda3d9b8960edebdc5f5431486ad",
     "LICENSE-APACHE": "3708458dee7f359ac6c9c5558023ed481be87e5372c43ebd7f2ca7ad23c12026",
     "LICENSE-MIT": "d80fdbe401d351ec90483d3c069f0d65e9e3c234e2647cddd36288735df55380",
     "LICENSE.md": "47a7326ec70e7732317ae7d5c0afb269690fc1c370d11a6efeeaceb2df4705a8",
-    "NOTICES": "a29c3b1ffc76f9369af77f11e982979f2c5cd7f11bfbf47517cfa777b788dc35",
+    "NOTICES": "d26aade8cb8e7a94e76cfa47742659f378231d38a0993eaacdb69a61cc1e5110",
     "README.md": "feaedc382ed4ae24e99768f6dbe582be81331d895843f41e0004f9cefd58cf1d",
     "UC-1999": "ea8ab5f80e53b3a876493f634d95a136c95d60f49de013980f4f1cc16c545cfe",
     "binaries-and-deb-release.yml": "b47df530c3fbe647327467e030481e9e9bfdc43ce70a86ec723acd59618fd3fd",
@@ -23,23 +23,23 @@
     "build-arm64-nix.yml": "5bb6f0861c2aad84db310d9df1d50d35ab5fe507461c4c63e14867625206f8c4",
     "build.rs": "f9468c6a12b776973e7e77e26f2b53c451bce22a930bf5dff4c90f6d7f22be03",
     "config.site": "ad35fa3c5a88b22ff88b9fa5cf0b08d8b8ca9c8a5ecc9685d25c2f700300e186",
-    "db-6.2.23-stripped.tar.gz": "1a68ef6361f045adc66c9b69d4b28faa50f0ead0e2f6e64a95322610f094ef1b",
+    "db-6.2.23-db_dump.tar": "021572823db746e9c26c4923cb96ee78c53f06ab2727f6927bd4164891001efa",
     "debian.sh": "1c12a3e9a3d4341ae9a2875588106f2490d920f224288250f19bdf63c5e5b7e4",
-    "distribute.sh": "d5603b92a01b4b400ea7312eea88a5309bc0f3efd17150c817a309086283e52d",
+    "distribute.sh": "02e89ab4410fa616fc2f3e258ffdc0be166d3bff6344ade5e5cdff895bbd0248",
     "dockerignore": "4ff8393b5e4ce406deaca6b49824e6a98be766357e846f6a2fd0a9c448133d20",
     "flake.lock": "2450e47ba1b1a83d915f3709ec77c6dfaa197d6c3d49f18b59a1558b2b989113",
     "flake.nix": "5ec334bf935d9153a5df2445e60567e9a6cba373346fc21a71f6d41caf6f56be",
-    "inputs.sha256": "7dc0a50f82bc308e783d4089b8dc1506b4ff631e4061a6d6833be48ccfbdeecd",
+    "inputs.sha256": "e3262079a19fa6c02b3b3fe8a8bc14f6c9b0894ea2bcfb6dd97b03e1f40a083a",
     "install.sh": "64854b5f2ed7d5e4a368bb53386b9d87ed9d908bd5c00a200e26af794c9e8c92",
     "make-stripped-tarball.sh": "0aa4fa5308c1ac86bd88ab93e6319e361cde4a291f9111a4940478b16148cb78",
-    "notice-lines": "94a51259c31c41b8ef5e7e08f73aac43eddc8c2fcf03f92a556ae97109186fdc",
-    "rebuild.sh": "2806a562335d5662c3d9b6e2e26ca9762a88dee9a71a9350ec13621e447c9d91",
+    "notice-lines": "4d7c254bb71a3b8e847a5d8ec400a93fc04eebe992c44716fa0127229cf1314c",
+    "rebuild.sh": "31e0a2e8b3ad78ad1143bb27d7cb3e8515442c605baf428b3cd3200bd3a7f66e",
     "rust-toolchain.toml": "7b538b27ce2e2f3b27a596483610d13823553ce15423fdc780abe096ed32e6df",
     "zallet-Cargo.toml": "0644a6481a7580b0b44e4b9672e11e3c1581de278dfd91acbf04a6c0e22f3d7f",
     "zebra-Cargo.lock": "800c35165206eb37cd652228d37d57755c5020d9daeb53ad0a0d039724f6d7ce"
   },
   "copyright_tail": {
-    "amd64": "19ef6d5a0dfa169a55750081c8d129e127ec8facd47976e25eb38ec4ffa40dd8",
-    "arm64": "95c0e1e33e63a50bdac85086fbbd59faa4c3becb32b4cea91387286b9ccd1563"
+    "amd64": "48b73b1ab99d86a00cca137f303af1ed54911dd3eb5422d7e2d4bdc94e190a7f",
+    "arm64": "fc2eab394eacf7f2dbbde8b84ac01a85b4e5b3a2ce5af25b7ad082b3a398202c"
   }
 }

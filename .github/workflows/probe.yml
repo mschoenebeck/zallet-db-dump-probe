@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           repository: zcash/zallet
-          ref: 43d9c634a4e268e48b34e10e4446491711c7bf40
+          ref: 8159e2a226c97819050f96f473d538049de64bfc
           path: zallet
           persist-credentials: false
       - name: Check out public regtest fixture

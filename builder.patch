@@ -415,20 +415,22 @@ index def2a222742f8c69417eb5bd2e48f49b16d9ad2f..d7b5ba4c7eb4b5aa6b3e08d64a73370a
          # The zebra-state backend binary owns the completions/manpages share
 diff --git a/tools/db-dump/BUILDING.md b/tools/db-dump/BUILDING.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..67731cf1c9e4bf628c965263860e523e9ff9f5b3
+index 0000000000000000000000000000000000000000..d0b4535112ddd15ac1c5f6d629b94a71818e9ed4
 --- /dev/null
 +++ b/tools/db-dump/BUILDING.md
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,76 @@
 +# Rebuilding the Berkeley DB db_dump utility
 +
 +Zallet starts a separate program to read legacy wallets. The helper comes
-+from zewif-zcashd 0.1.0-rc.9, locked by both Cargo workspaces. Its original
-+db-6.2.23-stripped.tar.gz is included here without changes. See README.md
-+and make-stripped-tarball.sh for the upstream source and repacking steps.
-+No Berkeley DB source patches are applied by Zallet. The wrapper selected
-+by config.site changes compiler and static link options.
++from zewif-zcashd 0.1.0-rc.9, locked by both Cargo workspaces.
 +
-+On Linux with a C compiler, make, tar, gzip and standard shell tools, run
++**Zallet source archive change, 2026-12-30.** For db-6.2.23-db_dump.tar we
++omitted only db-6.2.23/src/crypto/mersenne/mt19937db.c from ZeWIF's
++vendored source. Its notice refers to a missing license file. ZeWIF builds
++with `--disable-cryptography`, which selects crypto_stub.o instead. All
++retained files are unchanged. Use the supplied recipe for this configuration.
++
++On Linux with a C compiler, make, tar and standard shell tools, run
 +these commands from this directory. Use an absolute, fresh build path.
 +No Cargo registry or source download is needed for the helper.
 +
@@ -441,6 +443,25 @@ index 0000000000000000000000000000000000000000..67731cf1c9e4bf628c965263860e523e
 +compiler by default. For a static build set CC to the absolute path of a
 +compiler wrapper that adds -static. A different toolchain can produce
 +different bytes. Keep custom builds separate from installed programs.
++
++## Verifying the source archive
++
++ZeWIF's build.rs still checks its original db-6.2.23-stripped.tar.gz.
++README.md and make-stripped-tarball.sh describe how to reproduce that
++input. The release build uses it unchanged. After the build, distribute.sh
++checks the selected library and the original archive, removes the unused
++member, then verifies the result against inputs.sha256 before installation.
++The wrapper selected by config.site only changes compiler and link options.
++
++To compare all retained files independently, set `original` to the path
++of ZeWIF's verified db-6.2.23-stripped.tar.gz and run with GNU tar and diff.
++Use separate clean directories so that build products do not affect the check.
++
++    work=$(mktemp -d)
++    mkdir "$work/expected" "$work/actual"
++    tar --exclude=db-6.2.23/src/crypto/mersenne/mt19937db.c -xzf "$original" -C "$work/expected"
++    tar -xf db-6.2.23-db_dump.tar -C "$work/actual"
++    diff -r "$work/expected" "$work/actual"
 +
 +## Release builds
 +
@@ -457,7 +478,7 @@ index 0000000000000000000000000000000000000000..67731cf1c9e4bf628c965263860e523e
 +The scripts, config.site, inputs.sha256, notice-lines, UC-1999 and this
 +file live under tools/db-dump in Zallet. RUNTIME is the selected copy of
 +RUNTIME-stagex or RUNTIME-nix. The ZeWIF crate contains build.rs and
-+LICENSE.md at its root and the archive, repacking script and README.md
++LICENSE.md at its root and the original archive, repacking script and README.md
 +under vendor/.
 +
 +## Notices
@@ -2119,10 +2140,10 @@ index 0000000000000000000000000000000000000000..91b16a9d6558c6f15b008816426e4f05
 +done
 diff --git a/tools/db-dump/distribute.sh b/tools/db-dump/distribute.sh
 new file mode 100644
-index 0000000000000000000000000000000000000000..4c5fb9a83de7e2a8b2f9f4b7113bf308822a3157
+index 0000000000000000000000000000000000000000..d264aae29af982f4bab3d58a37b3fd8412ce7822
 --- /dev/null
 +++ b/tools/db-dump/distribute.sh
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,97 @@
 +#!/bin/sh
 +# Install flat files so the artifact handoff cannot drop dotfiles or follow
 +# Nix store symlinks. No network access or second Berkeley DB build.
@@ -2135,19 +2156,62 @@ index 0000000000000000000000000000000000000000..4c5fb9a83de7e2a8b2f9f4b7113bf308
 +builder=$4
 +tools="$root/tools/db-dump"
 +docs="$prefix/share/doc/zallet/db_dump"
-+install -d "$prefix/share/doc/zallet"
-+mkdir "$docs"
-+for file in db-6.2.23-stripped.tar.gz make-stripped-tarball.sh README.md build.rs LICENSE.md; do
-+    install -m 0644 "$out/zallet-db-dump-src/$file" "$docs/$file"
-+done
-+# Check the archive before expanding it. Only read notices from the pristine
-+# input, even if configure or make has changed files in the build directory.
 +work=$(mktemp -d)
 +trap 'rm -rf "$work"' EXIT
-+awk '$2 == "db-6.2.23-stripped.tar.gz" { print; n++ } END { if (n != 1) exit 1 }' \
++
++# ZeWIF disables Berkeley DB cryptography. Check the actual build, including
++# a restored OUT_DIR, before omitting any source from the distribution.
++build="$out/db-6.2.23/build_unix"
++cmp "$out/db_dump" "$build/db_dump"
++if [ "$(grep -w HAVE_CRYPTO "$build/db_config.h")" != '/* #undef HAVE_CRYPTO */' ]; then
++    echo "Expected a Berkeley DB build without cryptography" >&2
++    exit 1
++fi
++archiver=ar
++command -v ar >/dev/null 2>&1 || archiver=llvm-ar
++"$archiver" t "$build/libdb-6.2.a" > "$work/members"
++if ! awk '$0 == "crypto_stub.o" { stub++ } /(^|\/)mt19937db\.o$/ { mt++ }
++          END { exit (stub != 1 || mt != 0) }' "$work/members"; then
++    echo "Unexpected Berkeley DB crypto objects" >&2
++    exit 1
++fi
++
++# Check ZeWIF's pristine input separately from the archive we deliver.
++src="$out/zallet-db-dump-src"
++original=db-6.2.23-stripped.tar.gz
++archive=db-6.2.23-db_dump.tar
++install -m 0644 "$src/$original" "$work/$original"
++echo "1a68ef6361f045adc66c9b69d4b28faa50f0ead0e2f6e64a95322610f094ef1b  $original" > "$work/original.sha256"
++(cd "$work" && sha256sum -c original.sha256)
++gzip -dc "$work/$original" > "$work/full.tar"
++
++# BusyBox tar lacks GNU tar --delete. In this pinned tar the member occupies
++# one header followed by 5,746 bytes rounded up to 12 blocks. Copy the other
++# blocks verbatim, including all metadata. The enclosing packages compress them.
++member=db-6.2.23/src/crypto/mersenne/mt19937db.c
++header=8837
++next=8850
++dd if="$work/full.tar" bs=512 skip="$header" count=1 > "$work/header"
++tr '\000' '\n' < "$work/header" > "$work/fields"
++IFS= read -r name < "$work/fields"
++if [ "$name" != "$member" ]; then
++    echo "Expected $member at tar block $header" >&2
++    exit 1
++fi
++dd if="$work/full.tar" bs=512 count="$header" > "$work/$archive"
++dd if="$work/full.tar" bs=512 skip="$next" >> "$work/$archive"
++awk -v file="$archive" '$2 == file { print; n++ } END { if (n != 1) exit 1 }' \
 +    "$tools/inputs.sha256" > "$work/source.sha256"
-+(cd "$docs" && sha256sum -c "$work/source.sha256")
-+tar -xzf "$docs/db-6.2.23-stripped.tar.gz" -C "$work"
++(cd "$work" && sha256sum -c source.sha256)
++tar -xf "$work/$archive" -C "$work"
++test ! -e "$work/$member"
++
++install -d "$prefix/share/doc/zallet"
++mkdir "$docs"
++install -m 0644 "$work/$archive" "$docs/$archive"
++for file in make-stripped-tarball.sh README.md build.rs LICENSE.md; do
++    install -m 0644 "$src/$file" "$docs/$file"
++done
 +db="$work/db-6.2.23"
 +install -m 0644 "$db/LICENSE" "$docs/LICENSE"
 +while read -r path start end; do
@@ -2179,17 +2243,17 @@ index 0000000000000000000000000000000000000000..4c5fb9a83de7e2a8b2f9f4b7113bf308
 +install -m 0644 "$work/SHA256SUMS" "$docs/SHA256SUMS"
 diff --git a/tools/db-dump/inputs.sha256 b/tools/db-dump/inputs.sha256
 new file mode 100644
-index 0000000000000000000000000000000000000000..6336133122302a739a0fd47aedf37ddb2bb9b676
+index 0000000000000000000000000000000000000000..80e514da20726e1bc1d19272a8c7aea11e0fd692
 --- /dev/null
 +++ b/tools/db-dump/inputs.sha256
 @@ -0,0 +1,7 @@
-+1a68ef6361f045adc66c9b69d4b28faa50f0ead0e2f6e64a95322610f094ef1b  db-6.2.23-stripped.tar.gz
++021572823db746e9c26c4923cb96ee78c53f06ab2727f6927bd4164891001efa  db-6.2.23-db_dump.tar
 +0aa4fa5308c1ac86bd88ab93e6319e361cde4a291f9111a4940478b16148cb78  make-stripped-tarball.sh
 +feaedc382ed4ae24e99768f6dbe582be81331d895843f41e0004f9cefd58cf1d  README.md
 +f9468c6a12b776973e7e77e26f2b53c451bce22a930bf5dff4c90f6d7f22be03  build.rs
 +47a7326ec70e7732317ae7d5c0afb269690fc1c370d11a6efeeaceb2df4705a8  LICENSE.md
 +733de00e355f9a86635c663543fd4091cf30dda3d9b8960edebdc5f5431486ad  LICENSE
-+a29c3b1ffc76f9369af77f11e982979f2c5cd7f11bfbf47517cfa777b788dc35  NOTICES
++d26aade8cb8e7a94e76cfa47742659f378231d38a0993eaacdb69a61cc1e5110  NOTICES
 diff --git a/tools/db-dump/install.sh b/tools/db-dump/install.sh
 new file mode 100644
 index 0000000000000000000000000000000000000000..dcc642afec927ef5a17dd217712dbd20060bb147
@@ -2228,10 +2292,10 @@ index 0000000000000000000000000000000000000000..dcc642afec927ef5a17dd217712dbd20
 +sh "$root/tools/db-dump/distribute.sh" "$prefix" "$1" "$root" "$builder"
 diff --git a/tools/db-dump/notice-lines b/tools/db-dump/notice-lines
 new file mode 100644
-index 0000000000000000000000000000000000000000..e7394f7bb34c15592cfebc95fffa7519a930826a
+index 0000000000000000000000000000000000000000..ff731aaa04356bf175532cd4d89013f7b0059e1c
 --- /dev/null
 +++ b/tools/db-dump/notice-lines
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,75 @@
 +dist/aclocal/libtool.m4 1 40
 +dist/aclocal/ltoptions.m4 1 9
 +dist/aclocal/ltsugar.m4 1 8
@@ -2273,7 +2337,6 @@ index 0000000000000000000000000000000000000000..e7394f7bb34c15592cfebc95fffa7519
 +src/clib/strtol.c 1 34
 +src/clib/strtoul.c 1 34
 +src/common/db_log2.c 1 38
-+src/crypto/mersenne/mt19937db.c 10 34
 +src/crypto/rijndael/rijndael-alg-fst.c 1 25
 +src/crypto/rijndael/rijndael-alg-fst.h 4 28
 +src/crypto/rijndael/rijndael-api-fst.c 1 36
@@ -2310,7 +2373,7 @@ index 0000000000000000000000000000000000000000..e7394f7bb34c15592cfebc95fffa7519
 +util/db_sql_codegen/sqlite/sqlprintf.c 1 52
 diff --git a/tools/db-dump/rebuild.sh b/tools/db-dump/rebuild.sh
 new file mode 100644
-index 0000000000000000000000000000000000000000..2abda5b7ab593262c5365b4e1109738e756147f2
+index 0000000000000000000000000000000000000000..bc7d294091e8738c81d6b8d05bffec0dd5866148
 --- /dev/null
 +++ b/tools/db-dump/rebuild.sh
 @@ -0,0 +1,15 @@
@@ -2321,7 +2384,7 @@ index 0000000000000000000000000000000000000000..2abda5b7ab593262c5365b4e1109738e
 +set -eu
 +test "$#" = 1
 +mkdir "$1"
-+tar -xzf db-6.2.23-stripped.tar.gz -C "$1"
++tar -xf db-6.2.23-db_dump.tar -C "$1"
 +cd "$1/db-6.2.23/build_unix"
 +CFLAGS="-Wno-error=incompatible-pointer-types -Wno-error=int-conversion" \
 +    ../dist/configure --disable-shared --enable-static --disable-heap \

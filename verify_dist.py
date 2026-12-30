@@ -42,6 +42,17 @@ def directory(root, arch):
                 and digest(path.read_bytes()) == sha, "Bad material " + name)
 
 
+def source_archive(docs):
+    # The independent content pin also covers the headers and trailing padding.
+    source = docs / "db-6.2.23-db_dump.tar"
+    require(digest(source.read_bytes()) == PINS["common"][source.name], "Unexpected source archive")
+    with tarfile.open(source, "r:") as tf:
+        files = [m.name for m in tf if m.isfile()]
+    require(len(files) == len(set(files)) == 728, "Unexpected source file set")
+    require("db-6.2.23/src/crypto/mersenne/mt19937db.c" not in files, "Excluded source restored")
+    require(b"mt19937db.c" not in (docs / "NOTICES").read_bytes(), "Stale source notice")
+
+
 def copyright(src, arch):
     base = src / "build/runtime-artifact/linux-amd64/usr/local/share/zallet/debian-copyright"
     rust = base.read_bytes()
@@ -66,6 +77,8 @@ def members(tf, prefix, arch, expected_helper, copy=None):
     for m in tf:
         path = PurePosixPath(m.name)
         require(not path.is_absolute() and ".." not in path.parts, "Unexpected archive path")
+        require(path.name not in ("db-6.2.23-stripped.tar.gz", "mt19937db.c"),
+                "Unexpected build-only input " + m.name)
         key = path.as_posix()
         if key not in wanted:
             require(not key.startswith(folder), "Extra doc file " + key)
@@ -147,6 +160,8 @@ def stagex_version(src, note):
 def inspect(src, work, arch, portable, deb, scratch, installed, wallet, reference, note):
     docs = portable / DOCS
     directory(docs, arch)
+    source_archive(docs)
+    note("W19 verified reduced archive, 728 files, no mt19937db.c or orphaned notice")
     export = src / "build/runtime-artifact" / ("linux-" + arch) / "usr/local"
     directory(export / DOCS, arch)
     if arch == "arm64":
@@ -156,11 +171,11 @@ def inspect(src, work, arch, portable, deb, scratch, installed, wallet, referenc
         for file, sha in pins(arch).items():
             require(digest((src / "result" / DOCS / file).read_bytes()) == sha, "Nix join " + file)
     sha = digest((export / HELPER).read_bytes())
-    note(f"W17 exported helper sha256={sha} W16 match={sha == W16[arch]}")
+    note(f"W19 exported helper sha256={sha} W16 match={sha == W16[arch]}")
     require(digest((portable / HELPER).read_bytes()) == sha, "Helper changed in tar")
     with tarfile.open(src / "standalone" / (portable.name + ".tar.gz")) as tf:
         members(tf, portable.name + "/", arch, sha)
-    note(f"W17 tar verified {len(pins(arch))} files against independent pins")
+    note(f"W19 tar verified {len(pins(arch))} files against independent pins")
     copy = copyright(src, arch)
     unpack = work / "unpack-deb"
     subprocess.run(["dpkg-deb", "-x", deb, unpack], check=True)
@@ -171,12 +186,12 @@ def inspect(src, work, arch, portable, deb, scratch, installed, wallet, referenc
     deb_sha = digest((unpack / "usr" / HELPER).read_bytes())
     stream(["dpkg-deb", "--fsys-tarfile", deb], "usr/", arch, deb_sha, copy)
     image(installed, arch, deb_sha, copy)
-    note(f"W17 one copyright entry, {len(copy)} bytes match input, extraction and dpkg install")
+    note(f"W19 one copyright entry, {len(copy)} bytes match input, extraction and dpkg install")
     image(scratch, arch, sha)
-    note("W17 scratch contents and UID 1000 read passed")
+    note("W19 scratch contents and UID 1000 read passed")
     rebuild(docs, work, wallet, reference)
-    note("W17 rebuilt from delivered source, exact reference dump passed")
+    note("W19 rebuilt from delivered source, exact reference dump passed")
     if arch == "amd64":
         stagex_version(src, note)
     require(sha == W16[arch], "W16 helper differs, review link inputs before relying on notices")
-    note("W17 distribution checks passed")
+    note("W19 distribution checks passed")

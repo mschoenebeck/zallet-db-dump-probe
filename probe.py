@@ -1,4 +1,4 @@
-"""Native W17 packaging and offline migration. Only use the pinned public fixture."""
+"""Native W19 packaging and offline migration. Only use the pinned public fixture."""
 
 from contextlib import contextmanager
 import hashlib
@@ -20,7 +20,7 @@ FIXTURES = ROOT / "fixtures"
 WALLET = FIXTURES / "qa/rpc-tests/test-wallet/wallet.dat"
 CONFIG = FIXTURES / "qa/defaults/zallet/zallet.toml"
 PATCH = ROOT / "builder.patch"
-TREE = "6eda85f80722484620e8258045bc5c5dd3ca83e9"
+TREE = "23f92f5354dcee29d96d0c71e86400eb9a9d4a0e"
 REFERENCE = "ddc8afe090b53aef718908ba802f48d39bc66f102423af5a75a3e3ec6f2ccbb7"
 ARCH = os.environ["PLATFORM"]
 BASE = "debian:bookworm-slim"
@@ -53,17 +53,14 @@ def prepare():
           "Wrong fixture revision")
     verify(WALLET, "89519ea467e8a3330a7536da313d69fc1265e3bc3341c7909b65889fbbccb34b")
     verify(CONFIG, "52a4bb2133bbaea33d4a2989db09ca1a2ef6244da7ff64cb0b9c6a90b1b1995b")
-    verify(PATCH, "e564d4118d955ed940e3982666ce47ddfad0ad2bcaf6b056605171b3a7c34dcc")
-    check(git(SRC, "rev-parse", "HEAD") == "43d9c634a4e268e48b34e10e4446491711c7bf40"
+    verify(PATCH, "bd2f5bd6a0e070cdb7b0ec32080d1c85a7bd60580c83a43f3030f3451bbe4102")
+    check(git(SRC, "rev-parse", "HEAD") == "8159e2a226c97819050f96f473d538049de64bfc"
           and not git(SRC, "status", "--porcelain"), "Unexpected Zallet checkout")
-    first = ROOT / "copyright.patch"
-    verify(first, "946bd5c5762f32606e961103ed98587800c811890f08dfd0a02ee07a981b54a8")
-    git(SRC, "apply", "--index", "--whitespace=error", first)
-    check(git(SRC, "write-tree") == "47219be401c6031740820293672848b728e668fa", "Wrong copyright overlay")
+    check(git(SRC, "write-tree") == "47219be401c6031740820293672848b728e668fa", "Wrong Zallet base tree")
     git(SRC, "apply", "--index", "--whitespace=error", PATCH)
     git(SRC, "diff", "--cached", "--check")
     check(git(SRC, "write-tree") == TREE, "Wrong staged Zallet tree")
-    note("Verified public fixture and W17 tree " + TREE)
+    note("Verified public fixture and W19 tree " + TREE)
 
 
 def configuration():
