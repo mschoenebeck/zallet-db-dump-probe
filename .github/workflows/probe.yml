@@ -1,7 +1,5 @@
 name: Zallet db_dump check
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -31,7 +29,7 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           repository: zcash/zallet
-          ref: 2cc5998a7de9751f3a04fe067dd90ed0be80617c
+          ref: 43d9c634a4e268e48b34e10e4446491711c7bf40
           path: zallet
           persist-credentials: false
       - name: Check out public regtest fixture
@@ -57,7 +55,7 @@ jobs:
       - name: Prepare native packaging tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends python3-yaml file dpkg-dev binutils jq libclang-dev rsync
+          sudo apt-get install -y --no-install-recommends python3-yaml file dpkg-dev binutils jq libclang-dev rsync build-essential
           rustup toolchain install 1.95.0 --profile minimal
           cargo +1.95.0 install cargo-deb --version '=2.10.0' --locked
       - name: Package and migrate the public regtest wallet offline

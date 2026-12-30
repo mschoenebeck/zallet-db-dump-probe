@@ -27,7 +27,7 @@ def build(root: Path, src: Path, work: Path, arch: str) -> tuple[Path, Path, str
     env = dict(os.environ, PLATFORM_KEY=key, BINARY_SUFFIX=key, PRIMARY_PLATFORM="linux/" + arch,
                RELEASE_VERSION=version, STRIP="strip", OBJCOPY="objcopy")
     release = _scripts(src, "binaries-and-deb-release.yml", "binaries_deb_release",
-                       "2f828a569c2879fb8a60e9dac8df4f4cb553a35dd4586c4f61e85ed858667e76")
+                       "b47df530c3fbe647327467e030481e9e9bfdc43ce70a86ec723acd59618fd3fd")
 
     def run(*args):
         subprocess.run(args, cwd=src, env=env, check=True)
@@ -52,7 +52,7 @@ def build(root: Path, src: Path, work: Path, arch: str) -> tuple[Path, Path, str
         shell(stagex["Collect runtime artifacts per platform"])
     else:
         arm = _scripts(src, "build-arm64-nix.yml", "build-arm64",
-                       "645aaebc96c909d4dd13bc25666b9cfa9f79c131dc4a60605df6d885ecf46a94")
+                       "5bb6f0861c2aad84db310d9df1d50d35ab5fe507461c4c63e14867625206f8c4")
         # Keep temporary paths inside this disposable checkout and freeze the flake.
         (src / "build/tmp").mkdir(parents=True)
         nix = arm["Build static aarch64-musl binaries (reproducible)"]
