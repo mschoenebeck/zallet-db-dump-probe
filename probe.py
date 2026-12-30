@@ -11,6 +11,7 @@ import sqlite3
 import subprocess
 import tempfile
 
+from link_inputs import instrument, summarize
 from release_probe import build
 
 ROOT = Path(__file__).resolve().parent
@@ -28,7 +29,7 @@ SUMMARY = []
 
 
 def note(message):
-    print(f"W15 {ARCH} {message}", flush=True)
+    print(f"Diagnostic {ARCH} {message}", flush=True)
     SUMMARY.append(message)
 
 
@@ -237,13 +238,17 @@ def checks(work, portable, deb, scratch):
 def main():
     try:
         prepare()
+        instrument(SRC, ARCH)
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
-            checks(work, *build(ROOT, SRC, work, ARCH))
+            portable, deb, scratch = build(ROOT, SRC, work, ARCH)
+            share = SRC / "build/runtime-artifact" / ("linux-" + ARCH) / "usr/local/share/zallet"
+            summarize(share, portable / "libexec/zallet/db_dump", ARCH, note)
+            checks(work, portable, deb, scratch)
     finally:
         if "GITHUB_STEP_SUMMARY" in os.environ:
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
-                output.write("### W15 " + ARCH + "\n\n```text\n" + "\n".join(SUMMARY) + "\n```\n")
+                output.write("### Diagnostic " + ARCH + "\n\n```text\n" + "\n".join(SUMMARY) + "\n```\n")
 
 
 if __name__ == "__main__":
