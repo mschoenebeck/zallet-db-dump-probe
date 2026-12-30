@@ -244,7 +244,7 @@ index 1ce7741fb6b20c0b85d60bb2e6f2fb42b5cdb1eb..4ee3d0d5e3f005cde9508f5b0b9b92b0
            DF
            # Push by digest only (no tag) — the manifest job stitches amd64+arm64
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index ca332adbc6331776c134741eb3ec0ad8e6ff9e40..38901ef679c81f4711df1c44051e0533031fa603 100644
+index be85a76bcd16ac97723cd24ca61676b3a2693ab1..10b29d698db5c77a3fdd55d8726df05b07a16a52 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
 @@ -58,6 +58,13 @@ be considered breaking changes.
@@ -2196,7 +2196,7 @@ index 0000000000000000000000000000000000000000..91b16a9d6558c6f15b008816426e4f05
 +done
 diff --git a/tools/db-dump/distribute.sh b/tools/db-dump/distribute.sh
 new file mode 100644
-index 0000000000000000000000000000000000000000..d264aae29af982f4bab3d58a37b3fd8412ce7822
+index 0000000000000000000000000000000000000000..b10d3ab801e20bb04825144df176a7bb9b6615cb
 --- /dev/null
 +++ b/tools/db-dump/distribute.sh
 @@ -0,0 +1,97 @@
@@ -2223,7 +2223,7 @@ index 0000000000000000000000000000000000000000..d264aae29af982f4bab3d58a37b3fd84
 +    echo "Expected a Berkeley DB build without cryptography" >&2
 +    exit 1
 +fi
-+archiver=ar
++archiver='ar'
 +command -v ar >/dev/null 2>&1 || archiver=llvm-ar
 +"$archiver" t "$build/libdb-6.2.a" > "$work/members"
 +if ! awk '$0 == "crypto_stub.o" { stub++ } /(^|\/)mt19937db\.o$/ { mt++ }
@@ -2234,8 +2234,8 @@ index 0000000000000000000000000000000000000000..d264aae29af982f4bab3d58a37b3fd84
 +
 +# Check ZeWIF's pristine input separately from the archive we deliver.
 +src="$out/zallet-db-dump-src"
-+original=db-6.2.23-stripped.tar.gz
-+archive=db-6.2.23-db_dump.tar
++original='db-6.2.23-stripped.tar.gz'
++archive='db-6.2.23-db_dump.tar'
 +install -m 0644 "$src/$original" "$work/$original"
 +echo "1a68ef6361f045adc66c9b69d4b28faa50f0ead0e2f6e64a95322610f094ef1b  $original" > "$work/original.sha256"
 +(cd "$work" && sha256sum -c original.sha256)
@@ -2244,7 +2244,7 @@ index 0000000000000000000000000000000000000000..d264aae29af982f4bab3d58a37b3fd84
 +# BusyBox tar lacks GNU tar --delete. In this pinned tar the member occupies
 +# one header followed by 5,746 bytes rounded up to 12 blocks. Copy the other
 +# blocks verbatim, including all metadata. The enclosing packages compress them.
-+member=db-6.2.23/src/crypto/mersenne/mt19937db.c
++member='db-6.2.23/src/crypto/mersenne/mt19937db.c'
 +header=8837
 +next=8850
 +dd if="$work/full.tar" bs=512 skip="$header" count=1 > "$work/header"

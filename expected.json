@@ -1,11 +1,11 @@
 {
   "amd64": {
     "RUNTIME": "7d89be23d43213933f2a59030b9e0fc75fe2f478be931aad20aaad56564cae68",
-    "SHA256SUMS": "849bde64ca3ac8d27903b9e96ac607d3919ee662b0a591367dd96c7ea32b0bd1"
+    "SHA256SUMS": "a6984abbb11d6b92eabb3c38b33e413665ae9ac9da8522e81f30f804b33b6a6f"
   },
   "arm64": {
     "RUNTIME": "f19003b7535c27164d0576e5f31468e78e8b337d20867c64539161f63a0574d6",
-    "SHA256SUMS": "ad1b140b00c6401374efb176c767bff2c8d466ba2225dd2e9fffd8b7de940ae3"
+    "SHA256SUMS": "520a376376bf572c11a05d6195bb588416add5bdc58d55afb882115c861dc9ca"
   },
   "common": {
     "BUILDING.md": "67d5bdc4266fb4569e7f876392ff1e788e7d509023be9cb590e1e68852a7cf48",
@@ -25,7 +25,7 @@
     "config.site": "ad35fa3c5a88b22ff88b9fa5cf0b08d8b8ca9c8a5ecc9685d25c2f700300e186",
     "db-6.2.23-db_dump.tar": "021572823db746e9c26c4923cb96ee78c53f06ab2727f6927bd4164891001efa",
     "debian.sh": "1c12a3e9a3d4341ae9a2875588106f2490d920f224288250f19bdf63c5e5b7e4",
-    "distribute.sh": "02e89ab4410fa616fc2f3e258ffdc0be166d3bff6344ade5e5cdff895bbd0248",
+    "distribute.sh": "660eacdd30d22b2ace2b8f2dd1c818187247af7fede7736f2fa13d3b00d1e491",
     "dockerignore": "4ff8393b5e4ce406deaca6b49824e6a98be766357e846f6a2fd0a9c448133d20",
     "flake.lock": "2450e47ba1b1a83d915f3709ec77c6dfaa197d6c3d49f18b59a1558b2b989113",
     "flake.nix": "5ec334bf935d9153a5df2445e60567e9a6cba373346fc21a71f6d41caf6f56be",
