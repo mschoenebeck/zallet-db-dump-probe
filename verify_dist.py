@@ -161,7 +161,7 @@ def inspect(src, work, arch, portable, deb, scratch, installed, wallet, referenc
     docs = portable / DOCS
     directory(docs, arch)
     source_archive(docs)
-    note("W20 verified reduced archive, 728 files, no mt19937db.c or orphaned notice")
+    note("W21 verified reduced archive, 728 files, no mt19937db.c or orphaned notice")
     export = src / "build/runtime-artifact" / ("linux-" + arch) / "usr/local"
     directory(export / DOCS, arch)
     if arch == "arm64":
@@ -171,11 +171,11 @@ def inspect(src, work, arch, portable, deb, scratch, installed, wallet, referenc
         for file, sha in pins(arch).items():
             require(digest((src / "result" / DOCS / file).read_bytes()) == sha, "Nix join " + file)
     sha = digest((export / HELPER).read_bytes())
-    note(f"W20 exported helper sha256={sha} W16 match={sha == W16[arch]}")
+    note(f"W21 exported helper sha256={sha} W16 match={sha == W16[arch]}")
     require(digest((portable / HELPER).read_bytes()) == sha, "Helper changed in tar")
     with tarfile.open(src / "standalone" / (portable.name + ".tar.gz")) as tf:
         members(tf, portable.name + "/", arch, sha)
-    note(f"W20 tar verified {len(pins(arch))} files against independent pins")
+    note(f"W21 tar verified {len(pins(arch))} files against independent pins")
     copy = copyright(src, arch)
     unpack = work / "unpack-deb"
     subprocess.run(["dpkg-deb", "-x", deb, unpack], check=True)
@@ -186,12 +186,12 @@ def inspect(src, work, arch, portable, deb, scratch, installed, wallet, referenc
     deb_sha = digest((unpack / "usr" / HELPER).read_bytes())
     stream(["dpkg-deb", "--fsys-tarfile", deb], "usr/", arch, deb_sha, copy)
     image(installed, arch, deb_sha, copy)
-    note(f"W20 one copyright entry, {len(copy)} bytes match input, extraction and dpkg install")
+    note(f"W21 one copyright entry, {len(copy)} bytes match input, extraction and dpkg install")
     image(scratch, arch, sha)
-    note("W20 scratch contents and UID 1000 read passed")
+    note("W21 scratch contents and UID 1000 read passed")
     rebuild(docs, work, wallet, reference)
-    note("W20 rebuilt from delivered source, exact reference dump passed")
+    note("W21 rebuilt from delivered source, exact reference dump passed")
     if arch == "amd64":
         stagex_version(src, note)
     require(sha == W16[arch], "W16 helper differs, review link inputs before relying on notices")
-    note("W20 distribution checks passed")
+    note("W21 distribution checks passed")

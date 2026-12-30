@@ -1,4 +1,4 @@
-"""Native W20 packaging and offline migration. Only use the pinned public fixture."""
+"""Native W21 packaging and offline migration. Only use the pinned public fixture."""
 
 from contextlib import contextmanager
 import hashlib
@@ -20,7 +20,7 @@ FIXTURES = ROOT / "fixtures"
 WALLET = FIXTURES / "qa/rpc-tests/test-wallet/wallet.dat"
 CONFIG = FIXTURES / "qa/defaults/zallet/zallet.toml"
 PATCH = ROOT / "builder.patch"
-TREE = "4f1a4404d68c5ae9d199d23d77ce1604c69236d9"
+TREE = "61b99dcab024f0219dccdc3647d9ed04b41b55ca"
 REFERENCE = "ddc8afe090b53aef718908ba802f48d39bc66f102423af5a75a3e3ec6f2ccbb7"
 ARCH = os.environ["PLATFORM"]
 BASE = "debian:bookworm-slim"
@@ -54,13 +54,13 @@ def prepare():
     verify(WALLET, "89519ea467e8a3330a7536da313d69fc1265e3bc3341c7909b65889fbbccb34b")
     verify(CONFIG, "52a4bb2133bbaea33d4a2989db09ca1a2ef6244da7ff64cb0b9c6a90b1b1995b")
     verify(PATCH, "0ebebd5bf9e3fdca9ea6db375b09efd7b099d5ec5e2681ed31fe82caf9c58f18")
-    check(git(SRC, "rev-parse", "HEAD") == "c325a307aec0f624f275fa9c37b8477abd158e67"
+    check(git(SRC, "rev-parse", "HEAD") == "b340607f069cc05e0325f1a70a7e3e89d1318228"
           and not git(SRC, "status", "--porcelain"), "Unexpected Zallet checkout")
-    check(git(SRC, "write-tree") == "417028db62fdf2f89fbe56d88ce8531b5e2580a8", "Wrong Zallet base tree")
+    check(git(SRC, "write-tree") == "c429178442c95da39bd27b7ab734ce9d8c4ded06", "Wrong Zallet base tree")
     git(SRC, "apply", "--index", "--whitespace=error", PATCH)
     git(SRC, "diff", "--cached", "--check")
     check(git(SRC, "write-tree") == TREE, "Wrong staged Zallet tree")
-    note("Verified public fixture and W20 tree " + TREE)
+    note("Verified public fixture and W21 tree " + TREE)
 
 
 def configuration():
