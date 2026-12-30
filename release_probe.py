@@ -27,7 +27,7 @@ def build(root: Path, src: Path, work: Path, arch: str) -> tuple[Path, Path, str
     env = dict(os.environ, PLATFORM_KEY=key, BINARY_SUFFIX=key, PRIMARY_PLATFORM="linux/" + arch,
                RELEASE_VERSION=version, STRIP="strip", OBJCOPY="objcopy")
     release = _scripts(src, "binaries-and-deb-release.yml", "binaries_deb_release",
-                       "b47df530c3fbe647327467e030481e9e9bfdc43ce70a86ec723acd59618fd3fd")
+                       "ba834aa0527f2637d804df3f43e7ebc6d0f162a5dded46782a689e9d9c98ee17")
 
     def run(*args):
         subprocess.run(args, cwd=src, env=env, check=True)

@@ -1,11 +1,11 @@
 {
   "amd64": {
     "RUNTIME": "7d89be23d43213933f2a59030b9e0fc75fe2f478be931aad20aaad56564cae68",
-    "SHA256SUMS": "0f3d210ff3e58a23b4b94cc5f3d87ff46157701e7f344efeded096f634af9e5a"
+    "SHA256SUMS": "849bde64ca3ac8d27903b9e96ac607d3919ee662b0a591367dd96c7ea32b0bd1"
   },
   "arm64": {
     "RUNTIME": "f19003b7535c27164d0576e5f31468e78e8b337d20867c64539161f63a0574d6",
-    "SHA256SUMS": "27dc9b48462640796ef65e2d809e87edade3b05e8c7d4362881c4daef747e4b5"
+    "SHA256SUMS": "ad1b140b00c6401374efb176c767bff2c8d466ba2225dd2e9fffd8b7de940ae3"
   },
   "common": {
     "BUILDING.md": "67d5bdc4266fb4569e7f876392ff1e788e7d509023be9cb590e1e68852a7cf48",
@@ -18,7 +18,7 @@
     "NOTICES": "d26aade8cb8e7a94e76cfa47742659f378231d38a0993eaacdb69a61cc1e5110",
     "README.md": "feaedc382ed4ae24e99768f6dbe582be81331d895843f41e0004f9cefd58cf1d",
     "UC-1999": "ea8ab5f80e53b3a876493f634d95a136c95d60f49de013980f4f1cc16c545cfe",
-    "binaries-and-deb-release.yml": "b47df530c3fbe647327467e030481e9e9bfdc43ce70a86ec723acd59618fd3fd",
+    "binaries-and-deb-release.yml": "ba834aa0527f2637d804df3f43e7ebc6d0f162a5dded46782a689e9d9c98ee17",
     "build-and-push-docker-hub.yaml": "5a914a260fe4c3cf9e3d2a11ba502546d0bbe5087e1301710bd6eb622e5e8e7e",
     "build-arm64-nix.yml": "5bb6f0861c2aad84db310d9df1d50d35ab5fe507461c4c63e14867625206f8c4",
     "build.rs": "f9468c6a12b776973e7e77e26f2b53c451bce22a930bf5dff4c90f6d7f22be03",
@@ -36,7 +36,7 @@
     "rebuild.sh": "31e0a2e8b3ad78ad1143bb27d7cb3e8515442c605baf428b3cd3200bd3a7f66e",
     "rust-toolchain.toml": "7b538b27ce2e2f3b27a596483610d13823553ce15423fdc780abe096ed32e6df",
     "zallet-Cargo.toml": "0644a6481a7580b0b44e4b9672e11e3c1581de278dfd91acbf04a6c0e22f3d7f",
-    "zebra-Cargo.lock": "800c35165206eb37cd652228d37d57755c5020d9daeb53ad0a0d039724f6d7ce"
+    "zebra-Cargo.lock": "5cb2417769cc9892b7f07397c167ca792a73fa787efba4062d864ce163c608d2"
   },
   "copyright_tail": {
     "amd64": "48b73b1ab99d86a00cca137f303af1ed54911dd3eb5422d7e2d4bdc94e190a7f",

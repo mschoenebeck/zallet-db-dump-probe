@@ -21,10 +21,10 @@ index 8eacac5a318b46a6e8d8249bc647f417603d48d4..3777d7d9638be7c80c6a0f9ec3c7adac
  # Re-exclude build outputs inside the whitelisted workspace trees (the backend
  # workspaces keep their target/ directories inside backends/*, unlike the root
 diff --git a/.github/workflows/binaries-and-deb-release.yml b/.github/workflows/binaries-and-deb-release.yml
-index 7183e46550565ba9744413c8872de70e111da7e4..8bd5418525e289b7c32ad1045af2868a8357deae 100644
+index 4c2992e7446198e22b303cefdd3f383f1b6a118d..552dc01d3a30a017813cc7fcc825627775b78349 100644
 --- a/.github/workflows/binaries-and-deb-release.yml
 +++ b/.github/workflows/binaries-and-deb-release.yml
-@@ -248,18 +248,29 @@ jobs:
+@@ -277,18 +277,29 @@ jobs:
            PLATFORM_KEY="${{ matrix.platform_key }}"
            ARTIFACT_ROOT="build/runtime-artifact/${PLATFORM_KEY}"
 
@@ -60,7 +60,7 @@ index 7183e46550565ba9744413c8872de70e111da7e4..8bd5418525e289b7c32ad1045af2868a
            mkdir -p "build/${PLATFORM_KEY}/usr/local"
 
            # Store the binaries in a stable place for later steps (standalone
-@@ -268,9 +279,17 @@ jobs:
+@@ -297,9 +308,17 @@ jobs:
            install -m 0755 "${ARTIFACT_ROOT}/zallet"             "build/${PLATFORM_KEY}/zallet"
            install -m 0755 "${ARTIFACT_ROOT}/zallet-zebra" "build/${PLATFORM_KEY}/zallet-zebra"
 
@@ -81,7 +81,7 @@ index 7183e46550565ba9744413c8872de70e111da7e4..8bd5418525e289b7c32ad1045af2868a
 
        # The deb matrix runs on amd64 runners, but the smoke test execs the
        # per-arch binary inside a `--platform ${{ matrix.platform }}` container.
-@@ -282,32 +301,21 @@ jobs:
+@@ -311,32 +330,21 @@ jobs:
          with:
            platforms: ${{ matrix.platform }}
 
@@ -118,7 +118,7 @@ index 7183e46550565ba9744413c8872de70e111da7e4..8bd5418525e289b7c32ad1045af2868a
            mkdir -p standalone
            # Deterministic tarball: fixed mtime/owner so the .tar.gz digest
            # doesn't depend on filesystem timestamps from this runner.
-@@ -316,6 +324,23 @@ jobs:
+@@ -345,6 +353,23 @@ jobs:
              -czf "standalone/zallet-${RELEASE_VERSION}-${BINARY_SUFFIX}.tar.gz" \
              "zallet-${RELEASE_VERSION}-${BINARY_SUFFIX}"
 
@@ -142,7 +142,7 @@ index 7183e46550565ba9744413c8872de70e111da7e4..8bd5418525e289b7c32ad1045af2868a
        - name: Generate provenance chain metadata
          env:
            BINARY_SUFFIX: ${{ matrix.binary_suffix }}
-@@ -334,7 +359,7 @@ jobs:
+@@ -363,7 +388,7 @@ jobs:
              "subject": {
                "name": "zallet-${RELEASE_VERSION}-${BINARY_SUFFIX}.tar.gz",
                "sha256": "${TARBALL_SHA256}",
@@ -151,7 +151,7 @@ index 7183e46550565ba9744413c8872de70e111da7e4..8bd5418525e289b7c32ad1045af2868a
              },
              "source": {
                "image_ref": "${SOURCE_IMAGE_REF}",
-@@ -382,7 +407,7 @@ jobs:
+@@ -411,7 +436,7 @@ jobs:
            PackageDownloadLocation: NOASSERTION
            FilesAnalyzed: false
            PackageChecksum: SHA256: {checksum}
@@ -160,7 +160,7 @@ index 7183e46550565ba9744413c8872de70e111da7e4..8bd5418525e289b7c32ad1045af2868a
            """
            output.write_text(doc, encoding="utf-8")
            PY
-@@ -410,6 +435,7 @@ jobs:
+@@ -439,6 +464,7 @@ jobs:
            # real binary now).
            install -m 0755 "build/${PLATFORM_KEY}/zallet"             "${TARGET_DIR}/zallet"
            install -m 0755 "build/${PLATFORM_KEY}/zallet-zebra" "${TARGET_DIR}/zallet-zebra"
@@ -168,7 +168,7 @@ index 7183e46550565ba9744413c8872de70e111da7e4..8bd5418525e289b7c32ad1045af2868a
 
            # Copy the whole completions tree (whatever is inside)
            cp -a "${ROOT}/completions/." "${COMPLETIONS_DIR}/" 2>/dev/null || true
-@@ -422,6 +448,10 @@ jobs:
+@@ -451,6 +477,10 @@ jobs:
            [[ -f "$COPYRIGHT" ]] || COPYRIGHT="build/linux-amd64/usr/local/share/zallet/debian-copyright"
            [[ -f "$COPYRIGHT" ]] || COPYRIGHT="build/runtime-artifact/linux-amd64/usr/local/share/zallet/debian-copyright"
            install -m 0644 "$COPYRIGHT" target/debian-copyright
@@ -179,7 +179,7 @@ index 7183e46550565ba9744413c8872de70e111da7e4..8bd5418525e289b7c32ad1045af2868a
 
        - name: Build package (cargo deb --no-build)
          run: |
-@@ -485,8 +515,10 @@ jobs:
+@@ -514,8 +544,10 @@ jobs:
                apt-get install -y --no-install-recommends ca-certificates >/dev/null; \
                { dpkg -i /release/package.deb || apt-get -f install -y >/dev/null; }; \
                cmp /release/debian-copyright /usr/share/doc/zallet/copyright; \
@@ -244,15 +244,15 @@ index 1ce7741fb6b20c0b85d60bb2e6f2fb42b5cdb1eb..4ee3d0d5e3f005cde9508f5b0b9b92b0
            DF
            # Push by digest only (no tag) — the manifest job stitches amd64+arm64
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 9bd27b9c108b03874ad410578abb4a646415f840..45b5ab9ef8c33884efe52e293370a8a5940dc213 100644
+index ca332adbc6331776c134741eb3ec0ad8e6ff9e40..38901ef679c81f4711df1c44051e0533031fa603 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
 @@ -58,6 +58,13 @@ be considered breaking changes.
  - Debian packages now install the dependency license notices in
    `/usr/share/doc/zallet/copyright`. In beta.5 a duplicate archive entry
    overwrote those notices during extraction (#1084).
-+- Linux release archives, Debian packages and container images now include
-+  the `db_dump` utility needed by `migrate-zcashd-wallet`, along with
++- Official Linux release archives, Debian packages and release images now
++  include the `db_dump` utility needed by `migrate-zcashd-wallet`, along with
 +  its source archive, build instructions and notices (#1059). If you use
 +  the release archive, keep the extracted directory intact, including `libexec/`.
 +  The command uses the bundled utility unless you specify `--zcashd-install-dir`.
@@ -327,6 +327,62 @@ index f3953ee8ef1071d9ac234a7ccdf87c08c92788d1..3a0d83a3c5c478312c38a2177ca21226
 +RUN ["/usr/local/libexec/zallet/db_dump", "-V"]
  WORKDIR /var/lib/zallet
  ENTRYPOINT ["zallet"]
+diff --git a/book/src/cli/migrate-zcashd-wallet.md b/book/src/cli/migrate-zcashd-wallet.md
+index cd5869a3e80affd1c966c3ea7c251a05470abde7..b99ae16793610f81fb27d0d7025cbebaca3ff84d 100644
+--- a/book/src/cli/migrate-zcashd-wallet.md
++++ b/book/src/cli/migrate-zcashd-wallet.md
+@@ -26,12 +26,15 @@ wallet (`wallet.db`).
+ > your transaction history and viewing keys in the clear — so keep the backup somewhere
+ > secure.
+
+-Parsing a `zcashd` wallet file requires the `db_dump` utility built for Berkeley DB
+-version 6.2 (the version `zcashd` uses). When Zallet is built with the `zcashd-import`
+-feature it compiles and uses a vendored copy of this utility automatically, so you
+-normally do not need to provide one yourself. If that vendored utility is unavailable,
+-Zallet falls back to a `db_dump` found on the system `$PATH`; you can also point Zallet
+-at a specific `zcashd` installation's `db_dump` with `--zcashd-install-dir` (see below).
++Parsing a `zcashd` wallet requires Berkeley DB 6.2's `db_dump` utility. The official
++Linux release tarballs, Debian packages and release images include it. Keep the
++extracted tarball directory intact, including `libexec/`.
++
++If you specify `--zcashd-install-dir`, Zallet uses only that installation's
++`zcutil/bin/db_dump`. Otherwise, on Linux, it looks for the bundled helper
++relative to the backend executable. A broken helper in either location stops
++the migration. With neither an override nor a bundle, Zallet looks for the
++copy created at build time. If that copy is absent, Zallet searches `$PATH`.
+
+ The wallet file is located with two flags, neither of which is required:
+
+@@ -42,13 +45,9 @@ The wallet file is located with two flags, neither of which is required:
+
+ Additional CLI arguments:
+ - `--zcashd-install-dir`: A path to a local `zcashd` installation directory, for
+-  source-based builds of `zcashd`. When set, Zallet uses the `db_dump` from that
+-  installation's `zcutil/bin` directory instead of its vendored copy. This is rarely
+-  needed, and generally not recommended: the vendored `db_dump` is built for the
+-  Berkeley DB version (6.2) that `zcashd` wallets use, so prefer it unless you have a
+-  specific reason to use your `zcashd` installation's utility (for example, a wallet
+-  written by a non-standard Berkeley DB build). If neither this flag nor the vendored
+-  `db_dump` is available, Zallet falls back to a `db_dump` on the system `$PATH`.
++  source-based builds of `zcashd`. Prefer the bundled utility unless you need
++  a specific build, for example to read a wallet written by a non-standard
++  Berkeley DB build.
+ - `--allow-multiple-wallet-imports`: An optional flag that must be set if a
+   user wants to import keys and transactions from multiple `wallet.dat` files
+   (not required for the first `wallet.dat` import.)
+@@ -105,11 +104,7 @@ a non-main-chain block, and, under `--no-scan`, every transaction without a
+ `zcashd`-recorded height) are stored as unmined, and the post-migration scan
+ fills in the height of any that were in fact mined. The scan is what establishes the note commitment tree positions
+ that make notes spendable, so balances are complete only once it has run past
+-the wallet's history. Parsing is performed using the `db_dump` command-line
+-utility. By default Zallet uses the copy it vendors and builds, which is the
+-recommended choice; a `zcashd`-provided `db_dump` from the `zcutil/bin`
+-directory of a source installation (via `--zcashd-install-dir`), or one on the
+-system `$PATH`, are used otherwise.
++the wallet's history.
+
+ ## Encrypted wallets
+
 diff --git a/book/src/guide/installation/README.md b/book/src/guide/installation/README.md
 index 047577918e36eee12c8834f268fb21f015dbe52f..00dd34d67b2e4dd594184eecde487a887c80d903 100644
 --- a/book/src/guide/installation/README.md
