@@ -1,15 +1,15 @@
 {
   "amd64": {
     "RUNTIME": "7d89be23d43213933f2a59030b9e0fc75fe2f478be931aad20aaad56564cae68",
-    "SHA256SUMS": "a6984abbb11d6b92eabb3c38b33e413665ae9ac9da8522e81f30f804b33b6a6f"
+    "SHA256SUMS": "2d20d59dee2cc69d9eb7a41fe5e3ecfad92bc8b953818ade123fa47459d0e519"
   },
   "arm64": {
     "RUNTIME": "f19003b7535c27164d0576e5f31468e78e8b337d20867c64539161f63a0574d6",
-    "SHA256SUMS": "520a376376bf572c11a05d6195bb588416add5bdc58d55afb882115c861dc9ca"
+    "SHA256SUMS": "a395adfd9ce0c8f36bfa8d716c5773bafe27e1a98d2a9624161fcd9a268a7535"
   },
   "common": {
     "BUILDING.md": "67d5bdc4266fb4569e7f876392ff1e788e7d509023be9cb590e1e68852a7cf48",
-    "Cargo.lock": "790e445d9f4c37e3fa321d53a1c8fd2bf364ae3a658d57b91da5505901d0d18b",
+    "Cargo.lock": "38ef393a5b059185dbd6331a2219cf576efd0fff81316598e623458b21956a1a",
     "Dockerfile.stagex": "41aab9ad57ab506f12be6555a8fed5a0325bb4270b28d4a0179965ebc0f8a7c1",
     "LICENSE": "733de00e355f9a86635c663543fd4091cf30dda3d9b8960edebdc5f5431486ad",
     "LICENSE-APACHE": "3708458dee7f359ac6c9c5558023ed481be87e5372c43ebd7f2ca7ad23c12026",
@@ -35,8 +35,8 @@
     "notice-lines": "4d7c254bb71a3b8e847a5d8ec400a93fc04eebe992c44716fa0127229cf1314c",
     "rebuild.sh": "31e0a2e8b3ad78ad1143bb27d7cb3e8515442c605baf428b3cd3200bd3a7f66e",
     "rust-toolchain.toml": "7b538b27ce2e2f3b27a596483610d13823553ce15423fdc780abe096ed32e6df",
-    "zallet-Cargo.toml": "0644a6481a7580b0b44e4b9672e11e3c1581de278dfd91acbf04a6c0e22f3d7f",
-    "zebra-Cargo.lock": "5cb2417769cc9892b7f07397c167ca792a73fa787efba4062d864ce163c608d2"
+    "zallet-Cargo.toml": "485a811d9026fe3183d392d783ddb99dc8497a654f9d307015902c7c9700a2a9",
+    "zebra-Cargo.lock": "b3d840fa3b772d656428dff4bf2415ffd3898ada654d26ae978f6046ddc37266"
   },
   "copyright_tail": {
     "amd64": "48b73b1ab99d86a00cca137f303af1ed54911dd3eb5422d7e2d4bdc94e190a7f",

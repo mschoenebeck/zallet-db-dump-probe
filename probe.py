@@ -20,7 +20,7 @@ FIXTURES = ROOT / "fixtures"
 WALLET = FIXTURES / "qa/rpc-tests/test-wallet/wallet.dat"
 CONFIG = FIXTURES / "qa/defaults/zallet/zallet.toml"
 PATCH = ROOT / "builder.patch"
-TREE = "c67b58d1395225e10160915f662d1a67c0b62bfb"
+TREE = "4adcbeaf7d5555f1d8e2e9d95f9cbca6a7074b37"
 REFERENCE = "ddc8afe090b53aef718908ba802f48d39bc66f102423af5a75a3e3ec6f2ccbb7"
 ARCH = os.environ["PLATFORM"]
 BASE = "debian:bookworm-slim"
@@ -53,10 +53,10 @@ def prepare():
           "Wrong fixture revision")
     verify(WALLET, "89519ea467e8a3330a7536da313d69fc1265e3bc3341c7909b65889fbbccb34b")
     verify(CONFIG, "52a4bb2133bbaea33d4a2989db09ca1a2ef6244da7ff64cb0b9c6a90b1b1995b")
-    verify(PATCH, "6921263d739b39c056c396e28dc04f0e9b973a226d29d0764ddc0d8dd7a6ca08")
-    check(git(SRC, "rev-parse", "HEAD") == "b340607f069cc05e0325f1a70a7e3e89d1318228"
+    verify(PATCH, "04bcb7a5eb0b680113729d0518fdec2bec209331ab07d2dda9f3b35980f88090")
+    check(git(SRC, "rev-parse", "HEAD") == "91e0a428914dd61d038a44ca8efb2257ad10a887"
           and not git(SRC, "status", "--porcelain"), "Unexpected Zallet checkout")
-    check(git(SRC, "write-tree") == "c429178442c95da39bd27b7ab734ce9d8c4ded06", "Wrong Zallet base tree")
+    check(git(SRC, "write-tree") == "a9ca1c2312a0788b0b271acb9731ec75c8085d19", "Wrong Zallet base tree")
     git(SRC, "apply", "--index", "--whitespace=error", PATCH)
     git(SRC, "diff", "--cached", "--check")
     check(git(SRC, "write-tree") == TREE, "Wrong staged Zallet tree")

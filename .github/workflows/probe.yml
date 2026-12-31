@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           repository: zcash/zallet
-          ref: b340607f069cc05e0325f1a70a7e3e89d1318228
+          ref: 91e0a428914dd61d038a44ca8efb2257ad10a887
           path: zallet
           persist-credentials: false
       - name: Check out public regtest fixture
@@ -52,6 +52,10 @@ jobs:
             extra-substituters = https://zodl-nix-cache.s3.us-east-1.amazonaws.com
             extra-trusted-public-keys = zodl-nix-cache-1:EqTu1jc+XTV0DOXRhSlzLL981EjuTXnsuyNSwxjHPcU=
             accept-flake-config = true
+      - name: Check the throwaway transport key
+        env:
+          TRANSFER_KEY: ${{ secrets.ZALLET_TRANSFER_4ADCBEAF7D5555F1 }}
+        run: test "${#TRANSFER_KEY}" -eq 64
       - name: Prepare native packaging tools
         run: |
           sudo apt-get update
@@ -63,3 +67,97 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
           LC_ALL: C
         run: /usr/bin/python3 -u probe.py
+
+      - name: Seal only the selected inputs for this run
+        env:
+          TRANSFER_KEY: ${{ secrets.ZALLET_TRANSFER_4ADCBEAF7D5555F1 }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          test "${#TRANSFER_KEY}" -eq 64
+          cd zallet/build/runtime-artifact
+          case "$PLATFORM" in
+            amd64) item=linux-amd64/usr/local/share/zallet/debian-copyright ;;
+            arm64) item=linux-arm64 ;;
+            *) false ;;
+          esac
+          test -e "$item"
+          find "$item" -type f -print0 | sort -z | xargs -0 sha256sum > "$PLATFORM.sums"
+          sha256sum "$PLATFORM.sums"
+          tar -czf "$RUNNER_TEMP/export.tar.gz" "$item" "$PLATFORM.sums"
+          gpg --no-options --batch --no-symkey-cache --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --s2k-count 65011712 --cipher-algo AES256 --compress-algo none \
+            --output "$RUNNER_TEMP/$PLATFORM.gpg" "$RUNNER_TEMP/export.tar.gz" <<< "$TRANSFER_KEY"
+      - name: Transfer encrypted inputs only
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: sealed-${{ matrix.platform }}
+          path: ${{ runner.temp }}/${{ matrix.platform }}.gpg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  cross:
+    name: arm64 Debian on amd64
+    needs: probe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out the diagnostic
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Check out pinned Zallet
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: zcash/zallet
+          ref: 91e0a428914dd61d038a44ca8efb2257ad10a887
+          path: zallet
+          persist-credentials: false
+      - name: Check out public regtest fixture
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: zcash/integration-tests
+          ref: 4cc2b188991fe15e0dc5a061392d26a905430261
+          path: fixtures
+          sparse-checkout: |
+            qa/rpc-tests/test-wallet
+            qa/defaults/zallet
+          persist-credentials: false
+      - name: Fetch the two inputs from this run
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          pattern: sealed-*
+          merge-multiple: true
+          path: sealed
+      - name: Check the transfer and isolate the release inputs
+        env:
+          TRANSFER_KEY: ${{ secrets.ZALLET_TRANSFER_4ADCBEAF7D5555F1 }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          test "${#TRANSFER_KEY}" -eq 64
+          mkdir incoming
+          for arch in amd64 arm64; do
+            gpg --no-options --batch --no-symkey-cache --pinentry-mode loopback --passphrase-fd 0 \
+              --output "$RUNNER_TEMP/$arch.tar.gz" --decrypt "sealed/$arch.gpg" <<< "$TRANSFER_KEY"
+            tar -xzf "$RUNNER_TEMP/$arch.tar.gz" -C incoming
+            (cd incoming && sha256sum "$arch.sums" && sha256sum --strict -c "$arch.sums")
+          done
+      - name: Set up arm64 emulation
+        uses: docker/setup-qemu-action@29109295f81e9208d7d86ff1c6c12d2833863392
+        with:
+          platforms: arm64
+      - name: Install release packaging tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-yaml file dpkg-dev binutils libclang-dev build-essential
+          rustup toolchain install 1.95.0 --profile minimal
+          cargo +1.95.0 install cargo-deb --version '=2.10.0' --locked
+          cargo +1.95.0 install --list | grep -Fx 'cargo-deb v2.10.0:'
+      - name: Cross-package, install and test the unsigned arm64 Debian package
+        env:
+          PLATFORM: amd64
+          LC_ALL: C
+        run: /usr/bin/python3 -u cross_deb.py
